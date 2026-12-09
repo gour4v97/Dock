@@ -7,17 +7,19 @@
   import { DOCK_GAP, DOCK_PADDING } from '../../lib/config/paths';
 
   let ready = false;
+  let lastPositionKey = '';
 
   $: shortcuts = $settings.dock.shortcuts;
   $: enabled = $settings.dock.enabled;
   $: magnify = $settings.dock.magnify;
+  $: monitorKey = $settings.dock.monitorKey;
+  $: positionKey = `${shortcuts.length}:${monitorKey}`;
 
-  // Resize + recentre whenever the number of tiles changes.
-  $: if (ready) {
-    void positionDock(shortcuts.length);
+  $: if (ready && positionKey !== lastPositionKey) {
+    lastPositionKey = positionKey;
+    void positionDock(shortcuts.length, monitorKey);
   }
 
-  // Show/hide the dock window with the enabled toggle.
   $: if (ready) {
     const appWindow = getCurrentWindow();
     if (enabled) void appWindow.show();
@@ -26,8 +28,20 @@
 
   onMount(async () => {
     await initSettings();
-    await positionDock($settings.dock.shortcuts.length);
+
+    const appWindow = getCurrentWindow();
+
+    await positionDock($settings.dock.shortcuts.length, $settings.dock.monitorKey);
+
+    const unlistenScale = await appWindow.onScaleChanged(() => {
+      void positionDock($settings.dock.shortcuts.length, $settings.dock.monitorKey);
+    });
+
     ready = true;
+
+    return () => {
+      unlistenScale();
+    };
   });
 </script>
 
@@ -68,8 +82,10 @@
     border-radius: 24px;
     border: 1px solid rgba(255, 255, 255, 0.16);
     background: linear-gradient(145deg, rgba(20, 26, 38, 0.74), rgba(10, 13, 20, 0.56));
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(26px) saturate(1.35);
+    box-shadow:
+      0 20px 60px rgba(0, 0, 0, 0.48),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(20px) saturate(1.35);
   }
 
   .bar.empty {

@@ -13,14 +13,30 @@
   } from '../../lib/stores/settings';
   import { open } from '@tauri-apps/plugin-dialog';
   import { invoke } from '@tauri-apps/api/core';
+  import { getMonitorOptions, type MonitorOption } from '../../lib/system/monitors';
 
   const accents = ['#6b8bff', '#8a7dff', '#4fd1c5', '#ff8a7d', '#ffd166', '#ffffff'];
 
   let newLabel = '';
   let newUrl = '';
+  let monitorOptions: MonitorOption[] = [
+    {
+      key: 'primary',
+      label: 'Primary display'
+    }
+  ];
 
-  onMount(() => {
-    void initSettings();
+  async function loadDisplays() {
+    try {
+      monitorOptions = await getMonitorOptions();
+    } catch (error) {
+      console.error('Failed to load displays', error);
+    }
+  }
+
+  onMount(async () => {
+    await initSettings();
+    await loadDisplays();
   });
 
   function resetDefaults() {
@@ -107,6 +123,46 @@
         />
         <span class="track"></span>
       </label>
+    </div>
+  </section>
+
+  <section class="group">
+    <div class="row column">
+      <div class="label">
+        <span class="title">Clock display</span>
+        <span class="sub">Move the clock to a specific monitor</span>
+      </div>
+
+      <select
+        class="select"
+        value={$settings.clock.monitorKey}
+        on:change={(e) => patchClock({ monitorKey: e.currentTarget.value })}
+      >
+        {#each monitorOptions as option}
+          <option value={option.key}>{option.label}</option>
+        {/each}
+      </select>
+    </div>
+
+    <div class="row column">
+      <div class="label">
+        <span class="title">Dock display</span>
+        <span class="sub">Choose where the bottom app dock appears</span>
+      </div>
+
+      <select
+        class="select"
+        value={$settings.dock.monitorKey}
+        on:change={(e) => patchDock({ monitorKey: e.currentTarget.value })}
+      >
+        {#each monitorOptions as option}
+          <option value={option.key}>{option.label}</option>
+        {/each}
+      </select>
+    </div>
+
+    <div class="row column">
+      <button class="ghost" on:click={loadDisplays}>Refresh displays</button>
     </div>
   </section>
 
@@ -287,6 +343,23 @@
     width: 100%;
     margin-top: 14px;
     accent-color: #6b8bff;
+  }
+
+  .select {
+    width: 100%;
+    margin-top: 14px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(0, 0, 0, 0.25);
+    color: #eaf1ff;
+    font: inherit;
+    outline: none;
+  }
+
+  .select:focus {
+    border-color: #6b8bff;
+    box-shadow: 0 0 0 3px rgba(107, 139, 255, 0.18);
   }
 
   .swatches { display: flex; gap: 10px; margin-top: 14px; }

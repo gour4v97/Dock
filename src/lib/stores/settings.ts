@@ -31,10 +31,12 @@ export type Settings = {
     x: number;
     y: number;
     use24Hour: boolean;
+    monitorKey: string;
   };
   dock: {
     enabled: boolean;
     magnify: boolean;
+    monitorKey: string;
     shortcuts: Shortcut[];
   };
 };
@@ -48,11 +50,13 @@ export const DEFAULT_SETTINGS: Settings = {
   clock: {
     x: 80,
     y: 80,
-    use24Hour: false
+    use24Hour: false,
+    monitorKey: 'primary'
   },
   dock: {
     enabled: true,
     magnify: true,
+    monitorKey: 'primary',
     shortcuts: DEFAULT_SHORTCUTS
   }
 };

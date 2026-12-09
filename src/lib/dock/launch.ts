@@ -1,5 +1,9 @@
 import { openUrl, openPath } from '@tauri-apps/plugin-opener';
-import { getCurrentWindow, LogicalSize, LogicalPosition, currentMonitor } from '@tauri-apps/api/window';
+import {
+  getCurrentWindow,
+  PhysicalPosition,
+  PhysicalSize
+} from '@tauri-apps/api/window';
 import type { Shortcut } from '../stores/settings';
 import {
   DOCK_ITEM_SIZE,
@@ -8,6 +12,7 @@ import {
   DOCK_HEIGHT,
   DOCK_BOTTOM_MARGIN
 } from '../config/paths';
+import { resolveMonitor } from '../system/monitors';
 
 export async function launchShortcut(shortcut: Shortcut) {
   try {
@@ -21,26 +26,44 @@ export async function launchShortcut(shortcut: Shortcut) {
   }
 }
 
-/** Resize the dock window to fit its tiles and recentre it at the bottom of the screen. */
-export async function positionDock(count: number) {
+/**
+ * Resize and position the dock using physical pixels.
+ * This is important for mixed-DPI monitors, for example laptop 150% + external monitor 100%.
+ */
+export async function positionDock(count: number, monitorKey = 'primary') {
   const appWindow = getCurrentWindow();
+  const monitor = await resolveMonitor(monitorKey);
 
-  const barWidth =
-    count * DOCK_ITEM_SIZE + Math.max(0, count - 1) * DOCK_GAP + DOCK_PADDING * 2;
-  // leave horizontal slack so hover magnification is not clipped
-  const winWidth = Math.max(barWidth + 40, 180);
-
-  await appWindow.setSize(new LogicalSize(winWidth, DOCK_HEIGHT));
-
-  const monitor = await currentMonitor();
   if (!monitor) return;
 
   const scale = monitor.scaleFactor || 1;
-  const screenW = monitor.size.width / scale;
-  const screenH = monitor.size.height / scale;
 
-  const x = Math.round((screenW - winWidth) / 2);
-  const y = Math.round(screenH - DOCK_HEIGHT - DOCK_BOTTOM_MARGIN);
+  const barWidthLogical =
+    count * DOCK_ITEM_SIZE +
+    Math.max(0, count - 1) * DOCK_GAP +
+    DOCK_PADDING * 2;
 
-  await appWindow.setPosition(new LogicalPosition(x, y));
+  // Extra horizontal space prevents hover magnification from clipping.
+  const windowWidthLogical = Math.max(barWidthLogical + 48, 180);
+  const windowHeightLogical = DOCK_HEIGHT;
+
+  const windowWidthPhysical = Math.round(windowWidthLogical * scale);
+  const windowHeightPhysical = Math.round(windowHeightLogical * scale);
+
+  const x = Math.round(
+    monitor.position.x + (monitor.size.width - windowWidthPhysical) / 2
+  );
+
+  const y = Math.round(
+    monitor.position.y +
+      monitor.size.height -
+      windowHeightPhysical -
+      DOCK_BOTTOM_MARGIN * scale
+  );
+
+  await appWindow.setSize(
+    new PhysicalSize(windowWidthPhysical, windowHeightPhysical)
+  );
+
+  await appWindow.setPosition(new PhysicalPosition(x, y));
 }

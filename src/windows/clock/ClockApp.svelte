@@ -3,13 +3,18 @@
   import Clock from '../../lib/widgets/Clock.svelte';
   import { initSettings } from '../../lib/stores/settings';
 
-  onMount(() => {
-    void initSettings();
+  let ready = false;
+
+  onMount(async () => {
+    await initSettings();
+    ready = true;
   });
 </script>
 
 <main class="widget-root">
-  <Clock />
+  {#if ready}
+    <Clock />
+  {/if}
 </main>
 
 <style>
