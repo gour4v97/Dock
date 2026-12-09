@@ -1,0 +1,163 @@
+#[tauri::command]
+pub async fn extract_icon_data_url(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || extract_icon_data_url_blocking(path))
+        .await
+        .map_err(|error| format!("Icon task failed: {error}"))?
+}
+
+#[cfg(not(target_os = "windows"))]
+fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
+    Err("Icon extraction is only supported on Windows".to_string())
+}
+
+#[cfg(target_os = "windows")]
+fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
+    use base64::{engine::general_purpose, Engine as _};
+    use image::{DynamicImage, ImageFormat, RgbaImage};
+    use std::{
+        ffi::OsStr,
+        io::Cursor,
+        mem::{size_of, zeroed},
+        os::windows::ffi::OsStrExt,
+        ptr::null_mut,
+    };
+    use windows_sys::Win32::{
+        Graphics::Gdi::{
+            CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, SelectObject,
+            BITMAPINFO, BI_RGB, DIB_RGB_COLORS,
+        },
+        UI::{
+            Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON},
+            WindowsAndMessaging::{DestroyIcon, DrawIconEx, DI_NORMAL},
+        },
+    };
+
+    const ICON_SIZE: i32 = 64;
+
+    let wide_path: Vec<u16> = OsStr::new(&path).encode_wide().chain(Some(0)).collect();
+
+    unsafe {
+        let mut shell_info: SHFILEINFOW = zeroed();
+
+        let result = SHGetFileInfoW(
+            wide_path.as_ptr(),
+            0,
+            &mut shell_info,
+            size_of::<SHFILEINFOW>() as u32,
+            SHGFI_ICON | SHGFI_LARGEICON,
+        );
+
+        if result == 0 || shell_info.hIcon == 0 {
+            return Err(format!("Could not extract icon for: {path}"));
+        }
+
+        let memory_dc = CreateCompatibleDC(0);
+
+        if memory_dc == 0 {
+            let _ = DestroyIcon(shell_info.hIcon);
+            return Err("Could not create memory device context".to_string());
+        }
+
+        let mut bitmap_info: BITMAPINFO = zeroed();
+        bitmap_info.bmiHeader.biSize = size_of::<windows_sys::Win32::Graphics::Gdi::BITMAPINFOHEADER>() as u32;
+        bitmap_info.bmiHeader.biWidth = ICON_SIZE;
+        bitmap_info.bmiHeader.biHeight = -ICON_SIZE; // top-down DIB
+        bitmap_info.bmiHeader.biPlanes = 1;
+        bitmap_info.bmiHeader.biBitCount = 32;
+        bitmap_info.bmiHeader.biCompression = BI_RGB;
+
+        let mut bits = null_mut();
+
+        let bitmap = CreateDIBSection(
+            memory_dc,
+            &bitmap_info,
+            DIB_RGB_COLORS,
+            &mut bits,
+            0,
+            0,
+        );
+
+        if bitmap == 0 || bits.is_null() {
+            let _ = DeleteDC(memory_dc);
+            let _ = DestroyIcon(shell_info.hIcon);
+            return Err("Could not create icon bitmap".to_string());
+        }
+
+        let old_object = SelectObject(memory_dc, bitmap);
+
+        let drawn = DrawIconEx(
+            memory_dc,
+            0,
+            0,
+            shell_info.hIcon,
+            ICON_SIZE,
+            ICON_SIZE,
+            0,
+            0,
+            DI_NORMAL,
+        );
+
+        if drawn == 0 {
+            let _ = SelectObject(memory_dc, old_object);
+            let _ = DeleteObject(bitmap);
+            let _ = DeleteDC(memory_dc);
+            let _ = DestroyIcon(shell_info.hIcon);
+            return Err("Could not draw icon".to_string());
+        }
+
+        let byte_len = (ICON_SIZE * ICON_SIZE * 4) as usize;
+        let bgra = std::slice::from_raw_parts(bits as *const u8, byte_len);
+
+        let mut rgba = Vec::with_capacity(byte_len);
+        let mut has_alpha = false;
+
+        for pixel in bgra.chunks_exact(4) {
+            let b = pixel[0];
+            let g = pixel[1];
+            let r = pixel[2];
+            let a = pixel[3];
+
+            if a > 0 {
+                has_alpha = true;
+            }
+
+            rgba.push(r);
+            rgba.push(g);
+            rgba.push(b);
+            rgba.push(a);
+        }
+
+        // Older icons sometimes draw with RGB but no alpha channel.
+        // If that happens, keep non-black pixels visible.
+        if !has_alpha {
+            for pixel in rgba.chunks_exact_mut(4) {
+                let r = pixel[0];
+                let g = pixel[1];
+                let b = pixel[2];
+
+                if r != 0 || g != 0 || b != 0 {
+                    pixel[3] = 255;
+                }
+            }
+        }
+
+        let _ = SelectObject(memory_dc, old_object);
+
+        let _ = DeleteObject(bitmap);
+        let _ = DeleteDC(memory_dc);
+        let _ = DestroyIcon(shell_info.hIcon);
+
+        let image = RgbaImage::from_raw(ICON_SIZE as u32, ICON_SIZE as u32, rgba)
+            .ok_or_else(|| "Could not create PNG image from icon pixels".to_string())?;
+
+        let mut cursor = Cursor::new(Vec::new());
+
+        DynamicImage::ImageRgba8(image)
+            .write_to(&mut cursor, ImageFormat::Png)
+            .map_err(|error| format!("Could not encode icon PNG: {error}"))?;
+
+        let encoded = general_purpose::STANDARD.encode(cursor.into_inner());
+
+        Ok(format!("data:image/png;base64,{encoded}"))
+    }
+}

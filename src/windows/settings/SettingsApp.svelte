@@ -12,6 +12,7 @@
     DEFAULT_SETTINGS
   } from '../../lib/stores/settings';
   import { open } from '@tauri-apps/plugin-dialog';
+  import { invoke } from '@tauri-apps/api/core';
 
   const accents = ['#6b8bff', '#8a7dff', '#4fd1c5', '#ff8a7d', '#ffd166', '#ffffff'];
 
@@ -43,9 +44,31 @@
       directory: false,
       filters: [{ name: 'Programs', extensions: ['exe', 'lnk', 'bat', 'cmd'] }]
     });
+
     if (typeof picked !== 'string') return;
-    const name = picked.split(/[\\/]/).pop()?.replace(/\.(exe|lnk|bat|cmd)$/i, '') ?? 'App';
-    addShortcut({ label: name, kind: 'app', target: picked });
+
+    const name =
+      picked
+        .split(/[\\/]/)
+        .pop()
+        ?.replace(/\.(exe|lnk|bat|cmd)$/i, '') ?? 'App';
+
+    let iconUrl: string | undefined;
+
+    try {
+      iconUrl = await invoke<string>('extract_icon_data_url', {
+        path: picked
+      });
+    } catch (error) {
+      console.error('Could not extract app icon', error);
+    }
+
+    addShortcut({
+      label: name,
+      kind: 'app',
+      target: picked,
+      iconUrl
+    });
   }
 </script>
 
@@ -159,9 +182,13 @@
       <ul class="shortcut-list">
         {#each $settings.dock.shortcuts as s, i (s.id)}
           <li>
-            <span class="chip" style="background: {s.color}">
-              {s.label.charAt(0).toUpperCase()}
-            </span>
+            {#if s.iconUrl}
+              <img class="chip-img" src={s.iconUrl} alt={s.label} />
+            {:else}
+              <span class="chip" style="background: {s.color}">
+                {s.label.charAt(0).toUpperCase()}
+              </span>
+            {/if}
             <span class="name">{s.label}</span>
             <span class="kind">{s.kind}</span>
             <div class="actions">
@@ -297,6 +324,15 @@
     color: #fff;
     font-weight: 800;
     font-size: 13px;
+  }
+  .chip-img {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    object-fit: contain;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 5px;
+    box-sizing: border-box;
   }
   .name { flex: 1; font-size: 14px; }
   .kind {
