@@ -8,9 +8,11 @@
     patchDock,
     addShortcut,
     removeShortcut,
-    moveShortcut,
+    updateShortcut,
+    moveShortcutTo,
     DEFAULT_SETTINGS
   } from '../../lib/stores/settings';
+  import type { Shortcut, ShortcutKind } from '../../lib/stores/settings';
   import { open } from '@tauri-apps/plugin-dialog';
   import { invoke } from '@tauri-apps/api/core';
   import { getMonitorOptions, type MonitorOption } from '../../lib/system/monitors';
@@ -25,6 +27,20 @@
       label: 'Primary display'
     }
   ];
+
+  // Edit modal state
+  let editingId: string | null = null;
+  let editLabel = '';
+  let editTarget = '';
+  let editKind: ShortcutKind = 'url';
+  let editColor = '#6b8bff';
+  let editIconUrl: string | undefined = undefined;
+
+  // Drag-to-reorder state
+  let dragId: string | null = null;
+  let dragOverId: string | null = null;
+
+  const TILE_COLORS = ['#ff5252', '#6b8bff', '#8a7dff', '#4fd1c5', '#ffb020', '#ff7ac6'];
 
   async function loadDisplays() {
     try {
@@ -85,6 +101,106 @@
       target: picked,
       iconUrl
     });
+  }
+
+  function openEdit(s: Shortcut) {
+    editingId = s.id;
+    editLabel = s.label;
+    editTarget = s.target;
+    editKind = s.kind;
+    editColor = s.color;
+    editIconUrl = s.iconUrl;
+  }
+
+  function closeEdit() {
+    editingId = null;
+    dragId = null;
+    dragOverId = null;
+  }
+
+  function onDragStart(id: string) {
+    dragId = id;
+    dragOverId = null;
+  }
+
+  function onDragOver(id: string, event: DragEvent) {
+    event.preventDefault();
+    if (dragId && dragId !== id) dragOverId = id;
+  }
+
+  function onDrop(id: string, event: DragEvent) {
+    event.preventDefault();
+    if (!dragId || dragId === id) {
+      dragId = null;
+      dragOverId = null;
+      return;
+    }
+    const list = $settings.dock.shortcuts;
+    const from = list.findIndex((s) => s.id === dragId);
+    let to = list.findIndex((s) => s.id === id);
+    // Drop on the lower half of a row means "after it", upper half "before it".
+    const el = event.currentTarget as HTMLElement | null;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      if (event.clientY > rect.top + rect.height / 2) to += 1;
+    }
+    // moveShortcutTo inserts into the list after the dragged item is
+    // removed, so a target below the dragged item needs one less.
+    if (from >= 0 && from < to) to -= 1;
+    if (from >= 0 && to >= 0 && from !== to) moveShortcutTo(dragId, to);
+    dragId = null;
+    dragOverId = null;
+  }
+
+  function onDragEnd() {
+    dragId = null;
+    dragOverId = null;
+  }
+
+  function saveEdit() {
+    if (!editingId) return;
+    const label = editLabel.trim();
+    let target = editTarget.trim();
+    if (!label || !target) return;
+    if (editKind === 'url' && !/^https?:\/\//i.test(target)) target = `https://${target}`;
+    updateShortcut(editingId, {
+      label,
+      target,
+      kind: editKind,
+      color: editColor,
+      iconUrl: editIconUrl
+    });
+    closeEdit();
+  }
+
+  function clearEditIcon() {
+    editIconUrl = undefined;
+  }
+
+  async function refreshEditIcon() {
+    // Icon extraction only works for a local app/file path, not a URL.
+    if (editKind !== 'app') return;
+    const target = editTarget.trim();
+    if (!target) return;
+    try {
+      editIconUrl = await invoke<string>('extract_icon_data_url', {
+        path: target
+      });
+    } catch (error) {
+      console.error('Could not extract app icon', error);
+    }
+  }
+
+  async function browseEditTarget() {
+    const picked = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: 'Programs', extensions: ['exe', 'lnk', 'bat', 'cmd'] }]
+    });
+    if (typeof picked !== 'string') return;
+    editTarget = picked;
+    editKind = 'app';
+    await refreshEditIcon();
   }
 </script>
 
@@ -233,11 +349,25 @@
     </div>
 
     <div class="row column">
-      <div class="label"><span class="title">Shortcuts</span></div>
+      <div class="label">
+        <span class="title">Shortcuts</span>
+        <span class="sub">Drag a shortcut to reorder it</span>
+      </div>
 
       <ul class="shortcut-list">
-        {#each $settings.dock.shortcuts as s, i (s.id)}
-          <li>
+        {#each $settings.dock.shortcuts as s (s.id)}
+          <li
+            draggable="true"
+            class:dragging={dragId === s.id}
+            class:drag-over={dragOverId === s.id}
+            on:dragstart={() => onDragStart(s.id)}
+            on:dragover={(e) => onDragOver(s.id, e)}
+            on:dragleave={() => (dragOverId = null)}
+            on:drop={(e) => onDrop(s.id, e)}
+            on:dragend={onDragEnd}
+            title="Drag to reorder"
+          >
+            <span class="grip" aria-hidden="true">⋮⋮</span>
             {#if s.iconUrl}
               <img class="chip-img" src={s.iconUrl} alt={s.label} />
             {:else}
@@ -248,11 +378,7 @@
             <span class="name">{s.label}</span>
             <span class="kind">{s.kind}</span>
             <div class="actions">
-              <button on:click={() => moveShortcut(s.id, -1)} disabled={i === 0}>↑</button>
-              <button
-                on:click={() => moveShortcut(s.id, 1)}
-                disabled={i === $settings.dock.shortcuts.length - 1}>↓</button
-              >
+              <button on:click={() => openEdit(s)} aria-label={`Edit ${s.label}`}>✎</button>
               <button class="danger" on:click={() => removeShortcut(s.id)}>✕</button>
             </div>
           </li>
@@ -273,6 +399,77 @@
     <button class="ghost" on:click={resetDefaults}>Reset to defaults</button>
   </footer>
 </main>
+
+{#if editingId}
+  <div class="modal-overlay" on:click|self={closeEdit}>
+    <div class="modal" role="dialog" aria-label="Edit shortcut">
+      <h2>Edit shortcut</h2>
+
+      <label class="field">
+        <span>Name</span>
+        <input bind:value={editLabel} placeholder="Shortcut name" />
+      </label>
+
+      <label class="field">
+        <span>Target</span>
+        <input
+          bind:value={editTarget}
+          placeholder={editKind === 'app' ? 'C:\\Path\\To\\App.exe' : 'example.com'}
+        />
+      </label>
+
+      <label class="field">
+        <span>Type</span>
+        <select class="select" bind:value={editKind}>
+          <option value="url">Website link</option>
+          <option value="app">App / file</option>
+        </select>
+      </label>
+
+      {#if editKind === 'app'}
+        <div class="field">
+          <span>Target file</span>
+          <button class="ghost" on:click={browseEditTarget}>Browse…</button>
+        </div>
+      {/if}
+
+      <div class="field">
+        <span>Tile colour</span>
+        <div class="swatches">
+          {#each TILE_COLORS as color}
+            <button
+              class="swatch"
+              class:active={editColor === color}
+              style="background: {color}"
+              aria-label={`Tile colour ${color}`}
+              on:click={() => (editColor = color)}
+            ></button>
+          {/each}
+        </div>
+      </div>
+
+      <div class="field">
+        <span>Icon</span>
+        <div class="icon-row">
+          {#if editIconUrl}
+            <img class="chip-img" src={editIconUrl} alt="Shortcut icon" />
+            <button class="ghost small" on:click={clearEditIcon}>Remove icon</button>
+          {:else}
+            <span class="sub">No icon — the tile shows the first letter.</span>
+          {/if}
+          {#if editKind === 'app'}
+            <button class="ghost small" on:click={refreshEditIcon}>Refresh icon</button>
+          {/if}
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="ghost" on:click={closeEdit}>Cancel</button>
+        <button class="primary" on:click={saveEdit}>Save</button>
+      </div>
+    </div>
+  </div>
+{/if}
 
 <style>
   :global(body) {
@@ -426,6 +623,63 @@
   }
   .actions button:disabled { opacity: 0.3; cursor: default; }
   .actions .danger:hover { background: rgba(255, 82, 82, 0.2); }
+  .grip {
+    color: rgba(234, 241, 255, 0.35);
+    font-size: 13px;
+    letter-spacing: 1px;
+    cursor: grab;
+    user-select: none;
+  }
+  .shortcut-list li.dragging { opacity: 0.4; }
+  .shortcut-list li.drag-over {
+    outline: 2px solid #6b8bff;
+    outline-offset: -2px;
+  }
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(0, 0, 0, 0.6);
+  }
+  .modal {
+    width: min(420px, 100%);
+    box-sizing: border-box;
+    padding: 22px;
+    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: #12161f;
+    color: #eaf1ff;
+    font-family: Inter, system-ui, sans-serif;
+  }
+  .modal h2 { margin: 0 0 16px; font-size: 18px; font-weight: 800; }
+  .modal .field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 14px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .modal .field > span { color: rgba(234, 241, 255, 0.7); }
+  .modal .field input {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(0, 0, 0, 0.25);
+    color: #eaf1ff;
+    font: inherit;
+  }
+  .modal .field .select { margin-top: 0; }
+  .modal .swatches { margin-top: 0; }
+  .modal .ghost { width: auto; padding: 10px 14px; }
+  .modal .ghost.small { padding: 8px 10px; font-size: 12.5px; }
+  .icon-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .modal-actions { display: flex; gap: 10px; margin-top: 18px; }
+  .modal-actions .ghost,
+  .modal-actions .primary { flex: 1; padding: 12px; }
   .add-url { display: flex; gap: 8px; margin-bottom: 10px; }
   .add-url input {
     flex: 1;
