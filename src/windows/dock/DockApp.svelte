@@ -1,0 +1,80 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
+  import DockItem from './DockItem.svelte';
+  import { settings, initSettings } from '../../lib/stores/settings';
+  import { positionDock } from '../../lib/dock/launch';
+  import { DOCK_GAP, DOCK_PADDING } from '../../lib/config/paths';
+
+  let ready = false;
+
+  $: shortcuts = $settings.dock.shortcuts;
+  $: enabled = $settings.dock.enabled;
+  $: magnify = $settings.dock.magnify;
+
+  // Resize + recentre whenever the number of tiles changes.
+  $: if (ready) {
+    void positionDock(shortcuts.length);
+  }
+
+  // Show/hide the dock window with the enabled toggle.
+  $: if (ready) {
+    const appWindow = getCurrentWindow();
+    if (enabled) void appWindow.show();
+    else void appWindow.hide();
+  }
+
+  onMount(async () => {
+    await initSettings();
+    await positionDock($settings.dock.shortcuts.length);
+    ready = true;
+  });
+</script>
+
+<main class="dock-root">
+  {#if shortcuts.length}
+    <nav class="bar" style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px">
+      {#each shortcuts as shortcut (shortcut.id)}
+        <DockItem {shortcut} {magnify} />
+      {/each}
+    </nav>
+  {:else}
+    <nav class="bar empty">Add apps from settings</nav>
+  {/if}
+</main>
+
+<style>
+  :global(html),
+  :global(body),
+  :global(#app) {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    overflow: hidden;
+  }
+
+  .dock-root {
+    width: 100vw;
+    height: 100vh;
+    display: grid;
+    place-items: end center;
+    background: transparent;
+  }
+
+  .bar {
+    display: flex;
+    align-items: flex-end;
+    border-radius: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: linear-gradient(145deg, rgba(20, 26, 38, 0.74), rgba(10, 13, 20, 0.56));
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(26px) saturate(1.35);
+  }
+
+  .bar.empty {
+    padding: 16px 22px;
+    color: rgba(234, 241, 255, 0.6);
+    font: 500 13px Inter, system-ui, sans-serif;
+  }
+</style>
