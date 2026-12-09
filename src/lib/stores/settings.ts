@@ -9,6 +9,7 @@ import {
 import { emit, listen } from '@tauri-apps/api/event';
 import { CONFIG_DIR, SETTINGS_FILE, SETTINGS_CHANGED_EVENT } from '../config/paths';
 import { DEFAULT_SHORTCUTS } from '../dock/defaults';
+import { faviconUrlFor } from '../dock/icons';
 
 export type ShortcutKind = 'url' | 'app';
 
@@ -79,6 +80,21 @@ function mergeSettings(partial: Partial<Settings>): Settings {
   return merged;
 }
 
+// Give URL shortcuts without an icon the favicon for their domain, so the
+// built-in links (YouTube, ChatGPT, Claude, GitHub) show real icons. A
+// shortcut the user gave a custom image keeps it.
+function withMissingUrlFavicons(value: Settings): Settings {
+  return {
+    ...value,
+    dock: {
+      ...value.dock,
+      shortcuts: value.dock.shortcuts.map((s) =>
+        s.kind === 'url' && !s.iconUrl ? { ...s, iconUrl: faviconUrlFor(s.target) } : s
+      )
+    }
+  };
+}
+
 async function writeToDisk(value: Settings) {
   try {
     await mkdir(CONFIG_DIR, { baseDir: BaseDirectory.AppConfig, recursive: true });
@@ -98,9 +114,9 @@ export async function initSettings() {
     const hasFile = await exists(SETTINGS_FILE, { baseDir: BaseDirectory.AppConfig });
     if (hasFile) {
       const raw = await readTextFile(SETTINGS_FILE, { baseDir: BaseDirectory.AppConfig });
-      settings.set(mergeSettings(JSON.parse(raw)));
+      settings.set(withMissingUrlFavicons(mergeSettings(JSON.parse(raw))));
     } else {
-      await writeToDisk(DEFAULT_SETTINGS);
+      await writeToDisk(withMissingUrlFavicons(DEFAULT_SETTINGS));
     }
   } catch (error) {
     console.error('Failed to load settings', error);
@@ -170,13 +186,31 @@ export function removeShortcut(id: string) {
   );
 }
 
-export function moveShortcut(id: string, direction: -1 | 1) {
+export function updateShortcut(
+  id: string,
+  patch: Partial<Omit<Shortcut, 'id'>>
+) {
+  settings.update((current) =>
+    mergeSettings({
+      ...current,
+      dock: {
+        ...current.dock,
+        shortcuts: current.dock.shortcuts.map((s) =>
+          s.id === id ? { ...s, ...patch } : s
+        )
+      }
+    })
+  );
+}
+
+export function moveShortcutTo(id: string, toIndex: number) {
   settings.update((current) => {
     const list = [...current.dock.shortcuts];
-    const i = list.findIndex((s) => s.id === id);
-    const j = i + direction;
-    if (i < 0 || j < 0 || j >= list.length) return current;
-    [list[i], list[j]] = [list[j], list[i]];
+    const from = list.findIndex((s) => s.id === id);
+    if (from < 0) return current;
+    const [moved] = list.splice(from, 1);
+    const clamped = Math.max(0, Math.min(toIndex, list.length));
+    list.splice(clamped, 0, moved);
     return mergeSettings({ ...current, dock: { ...current.dock, shortcuts: list } });
   });
 }

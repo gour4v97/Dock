@@ -14,8 +14,12 @@
   } from '../../lib/stores/settings';
   import type { Shortcut, ShortcutKind } from '../../lib/stores/settings';
   import { open } from '@tauri-apps/plugin-dialog';
-  import { invoke } from '@tauri-apps/api/core';
   import { getMonitorOptions, type MonitorOption } from '../../lib/system/monitors';
+  import {
+    faviconUrlFor,
+    isFaviconUrl,
+    iconUrlForPickedFile
+  } from '../../lib/dock/icons';
 
   const accents = ['#6b8bff', '#8a7dff', '#4fd1c5', '#ff8a7d', '#ffd166', '#ffffff'];
 
@@ -65,7 +69,7 @@
     let target = newUrl.trim();
     if (!label || !target) return;
     if (!/^https?:\/\//i.test(target)) target = `https://${target}`;
-    addShortcut({ label, kind: 'url', target });
+    addShortcut({ label, kind: 'url', target, iconUrl: faviconUrlFor(target) });
     newLabel = '';
     newUrl = '';
   }
@@ -88,9 +92,7 @@
     let iconUrl: string | undefined;
 
     try {
-      iconUrl = await invoke<string>('extract_icon_data_url', {
-        path: picked
-      });
+      iconUrl = await iconUrlForPickedFile(picked);
     } catch (error) {
       console.error('Could not extract app icon', error);
     }
@@ -163,12 +165,18 @@
     let target = editTarget.trim();
     if (!label || !target) return;
     if (editKind === 'url' && !/^https?:\/\//i.test(target)) target = `https://${target}`;
+    // A link whose icon is missing or is an old favicon follows its new
+    // URL; a custom image the user picked stays put.
+    let iconUrl = editIconUrl;
+    if (editKind === 'url' && (!iconUrl || isFaviconUrl(iconUrl))) {
+      iconUrl = faviconUrlFor(target);
+    }
     updateShortcut(editingId, {
       label,
       target,
       kind: editKind,
       color: editColor,
-      iconUrl: editIconUrl
+      iconUrl
     });
     closeEdit();
   }
@@ -178,16 +186,33 @@
   }
 
   async function refreshEditIcon() {
-    // Icon extraction only works for a local app/file path, not a URL.
-    if (editKind !== 'app') return;
+    // Re-derive the icon from the current target: an image file becomes
+    // its actual image, an app path gets its Windows icon extracted.
     const target = editTarget.trim();
     if (!target) return;
     try {
-      editIconUrl = await invoke<string>('extract_icon_data_url', {
-        path: target
-      });
+      const iconUrl = await iconUrlForPickedFile(target);
+      if (iconUrl) editIconUrl = iconUrl;
     } catch (error) {
       console.error('Could not extract app icon', error);
+    }
+  }
+
+  async function replaceEditIcon() {
+    const picked = await open({
+      multiple: false,
+      directory: false,
+      filters: [
+        { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] },
+        { name: 'Programs', extensions: ['exe', 'lnk'] }
+      ]
+    });
+    if (typeof picked !== 'string') return;
+    try {
+      const iconUrl = await iconUrlForPickedFile(picked);
+      if (iconUrl) editIconUrl = iconUrl;
+    } catch (error) {
+      console.error('Could not load icon', error);
     }
   }
 
@@ -460,6 +485,7 @@
           {#if editKind === 'app'}
             <button class="ghost small" on:click={refreshEditIcon}>Refresh icon</button>
           {/if}
+          <button class="ghost small" on:click={replaceEditIcon}>Replace icon…</button>
         </div>
       </div>
 
