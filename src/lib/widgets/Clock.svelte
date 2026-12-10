@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { getCurrentWindow, PhysicalPosition } from '@tauri-apps/api/window';
   import { settings, patchClock } from '../stores/settings';
+  import WeatherLine from './WeatherLine.svelte';
   import {
     clampPhysicalRectToMonitor,
     getDefaultClockPosition,
@@ -11,7 +12,7 @@
   const appWindow = getCurrentWindow();
 
   const CLOCK_WIDTH_LOGICAL = 340;
-  const CLOCK_HEIGHT_LOGICAL = 190;
+  const CLOCK_HEIGHT_LOGICAL = 220;
 
   let now = new Date();
   let ready = false;
@@ -125,8 +126,9 @@
   tabindex="0"
   aria-label="Draggable desktop clock"
 >
+  <WeatherLine {date} />
+
   <div class="time" style="color: {$settings.accent}">{time}</div>
-  <div class="date">{date}</div>
 
   <div class="hint">
     {locked ? 'Position locked' : 'Drag to move · open settings from the tray'}
@@ -136,9 +138,9 @@
 <style>
   .clock-card {
     width: 340px;
-    min-height: 190px;
+    min-height: 220px;
     box-sizing: border-box;
-    padding: 24px 26px;
+    padding: 20px 26px 24px;
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 30px;
     background: linear-gradient(145deg, rgba(18, 24, 35, 0.72), rgba(9, 12, 19, 0.5));
@@ -163,13 +165,6 @@
     line-height: 0.9;
     font-weight: 800;
     letter-spacing: -0.08em;
-  }
-
-  .date {
-    margin-top: 12px;
-    color: rgba(231, 239, 255, 0.76);
-    font-size: 18px;
-    font-weight: 500;
   }
 
   .hint {

@@ -46,6 +46,17 @@ export type Settings = {
     x: number | null;
     y: number | null;
   };
+  weather: {
+    enabled: boolean;
+    city: string;
+    unit: 'celsius' | 'fahrenheit';
+  };
+  calendar: {
+    enabled: boolean;
+    monitorKey: string;
+    x: number | null;
+    y: number | null;
+  };
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -71,7 +82,9 @@ export const DEFAULT_SETTINGS: Settings = {
     monitorKey: 'primary',
     x: null,
     y: null
-  }
+  },
+  weather: { enabled: true, city: 'New Delhi', unit: 'celsius' },
+  calendar: { enabled: true, monitorKey: 'primary', x: null, y: null }
 };
 
 export const settings = writable<Settings>(DEFAULT_SETTINGS);
@@ -92,6 +105,14 @@ function mergeSettings(partial: Partial<Settings>): Settings {
   merged.search = {
     ...base.search,
     ...(partial.search ?? {})
+  };
+  merged.weather = {
+    ...base.weather,
+    ...(partial.weather ?? {})
+  };
+  merged.calendar = {
+    ...base.calendar,
+    ...(partial.calendar ?? {})
   };
   return merged;
 }
@@ -175,6 +196,24 @@ export function patchSearch(patch: Partial<Settings['search']>) {
     mergeSettings({
       ...current,
       search: { ...current.search, ...patch }
+    })
+  );
+}
+
+export function patchWeather(patch: Partial<Settings['weather']>) {
+  settings.update((current) =>
+    mergeSettings({ ...current, weather: { ...current.weather, ...patch } })
+  );
+}
+
+export function patchCalendar(patch: Partial<Settings['calendar']>) {
+  settings.update((current) =>
+    mergeSettings({
+      ...current,
+      calendar: {
+        ...current.calendar,
+        ...patch
+      }
     })
   );
 }

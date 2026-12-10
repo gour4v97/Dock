@@ -7,6 +7,8 @@
     patchClock,
     patchDock,
     patchSearch,
+    patchWeather,
+    patchCalendar,
     addShortcut,
     removeShortcut,
     updateShortcut,
@@ -66,6 +68,8 @@
     patchClock(DEFAULT_SETTINGS.clock);
     patchDock(DEFAULT_SETTINGS.dock);
     patchSearch(DEFAULT_SETTINGS.search);
+    patchWeather(DEFAULT_SETTINGS.weather);
+    patchCalendar(DEFAULT_SETTINGS.calendar);
   }
 
   function normaliseUrl(target: string): string {
@@ -406,6 +410,89 @@
   </section>
 
   <section class="group">
+    <div class="row">
+      <div class="label">
+        <span class="title">Show weather</span>
+        <span class="sub">Current temperature above the clock</span>
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.weather.enabled}
+          on:change={(e) => patchWeather({ enabled: e.currentTarget.checked })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="row column">
+      <div class="label">
+        <span class="title">Weather location</span>
+        <span class="sub">Enter a city such as New Delhi, Mumbai or London</span>
+      </div>
+      <input
+        class="text-input"
+        value={$settings.weather.city}
+        maxlength="100"
+        placeholder="City"
+        on:change={(e) => patchWeather({ city: e.currentTarget.value.trim() })}
+      />
+    </div>
+
+    <div class="row column">
+      <div class="label">
+        <span class="title">Temperature unit</span>
+        <span class="sub">Choose Celsius or Fahrenheit</span>
+      </div>
+      <select
+        class="select"
+        value={$settings.weather.unit}
+        on:change={(e) => patchWeather({ unit: e.currentTarget.value as 'celsius' | 'fahrenheit' })}
+      >
+        <option value="celsius">Celsius (°C)</option>
+        <option value="fahrenheit">Fahrenheit (°F)</option>
+      </select>
+    </div>
+  </section>
+
+  <section class="group">
+    <div class="row">
+      <div class="label">
+        <span class="title">Show calendar</span>
+        <span class="sub">Floating monthly calendar widget</span>
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.calendar.enabled}
+          on:change={(e) => patchCalendar({ enabled: e.currentTarget.checked })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="row column">
+      <div class="label">
+        <span class="title">Calendar display</span>
+        <span class="sub">Choose which monitor shows the calendar</span>
+      </div>
+      <select
+        class="select"
+        value={$settings.calendar.monitorKey}
+        on:change={(e) => patchCalendar({ monitorKey: e.currentTarget.value, x: null, y: null })}
+      >
+        {#each monitorOptions as option}
+          <option value={option.key}>{option.label}</option>
+        {/each}
+      </select>
+    </div>
+
+    <div class="row column">
+      <button class="ghost" on:click={() => patchCalendar({ x: null, y: null })}>Reset calendar position</button>
+    </div>
+  </section>
+
+  <section class="group">
     <div class="row column">
       <div class="label">
         <span class="title">Opacity</span>
@@ -681,6 +768,23 @@
   .select:focus {
     border-color: #6b8bff;
     box-shadow: 0 0 0 3px rgba(107, 139, 255, 0.18);
+  }
+
+  .text-input {
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 14px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(0, 0, 0, 0.25);
+    color: #eaf1ff;
+    font: inherit;
+    outline: none;
+  }
+  .text-input:focus {
+    border-color: #6b8bff;
+    box-shadow: 0 0 0 3px rgba(107, 139, 255, 0.16);
   }
 
   .swatches { display: flex; gap: 10px; margin-top: 14px; }

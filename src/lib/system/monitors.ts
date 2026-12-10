@@ -111,3 +111,18 @@ export function getDefaultSearchPosition(
     )
   };
 }
+
+export function getDefaultCalendarPosition(
+  monitor: Monitor,
+  widthLogical = 250,
+  heightLogical = 270
+) {
+  const scale = monitor.scaleFactor || 1;
+  const width = Math.round(widthLogical * scale);
+  const margin = Math.round(24 * scale);
+
+  return {
+    x: monitor.position.x + monitor.size.width - width - margin,
+    y: monitor.position.y + margin
+  };
+}
