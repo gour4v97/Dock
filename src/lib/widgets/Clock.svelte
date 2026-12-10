@@ -118,9 +118,8 @@
 </script>
 
 <section
-  class="clock-card"
+  class="clock-card surface"
   class:locked
-  style="opacity: {$settings.opacity}"
   on:mousedown={startDrag}
   role="button"
   tabindex="0"
@@ -128,7 +127,7 @@
 >
   <WeatherLine {date} />
 
-  <div class="time" style="color: {$settings.accent}">{time}</div>
+  <div class="time">{time}</div>
 
   <div class="hint">
     {locked ? 'Position locked' : 'Drag to move · open settings from the tray'}
@@ -141,14 +140,7 @@
     min-height: 220px;
     box-sizing: border-box;
     padding: 20px 26px 24px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 30px;
-    background: linear-gradient(145deg, rgba(18, 24, 35, 0.72), rgba(9, 12, 19, 0.5));
-    box-shadow:
-      0 24px 80px rgba(0, 0, 0, 0.42),
-      inset 0 1px 0 rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(28px) saturate(1.35);
-    user-select: none;
     cursor: grab;
   }
 
@@ -161,15 +153,16 @@
   }
 
   .time {
-    font-size: 80px;
+    color: var(--accent);
+    font-size: 88px;
     line-height: 0.9;
     font-weight: 800;
     letter-spacing: -0.08em;
   }
 
   .hint {
-    margin-top: 10px;
-    color: rgba(231, 239, 255, 0.4);
+    margin-top: 18px;
+    color: var(--text-faint);
     font-size: 12.5px;
   }
 </style>

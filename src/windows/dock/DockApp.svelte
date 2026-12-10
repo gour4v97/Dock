@@ -1,14 +1,26 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { invoke } from '@tauri-apps/api/core';
   import DockItem from './DockItem.svelte';
   import { settings, initSettings, updateShortcut, reorderShortcuts } from '../../lib/stores/settings';
   import { positionDock } from '../../lib/dock/launch';
   import { cacheFavicon } from '../../lib/dock/icons';
+  import { applyTheme } from '../../lib/theme/theme';
   import { DOCK_GAP, DOCK_PADDING } from '../../lib/config/paths';
+
+  $: applyTheme($settings);
 
   let ready = false;
   let lastPositionKey = '';
+
+  $: shortcuts = $settings.dock.shortcuts;
+  $: enabled = $settings.dock.enabled;
+  $: magnify = $settings.dock.magnify;
+  $: monitorKey = $settings.dock.monitorKey;
+  $: positionKey = `${shortcuts.length}:${monitorKey}`;
+
+  $: if (ready) void invoke('set_vibrancy', { theme: $settings.theme });
 
   $: shortcuts = $settings.dock.shortcuts;
   $: enabled = $settings.dock.enabled;
@@ -79,7 +91,7 @@
 
 <main class="dock-root">
   {#if shortcuts.length}
-    <nav class="bar" style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px">
+    <nav class="bar surface" style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px">
       {#each shortcuts as shortcut, i (shortcut.id)}
         <div
           class="slot"
@@ -101,21 +113,11 @@
       {/each}
     </nav>
   {:else}
-    <nav class="bar empty">Add apps from settings</nav>
+    <nav class="bar empty surface">Add apps from settings</nav>
   {/if}
 </main>
 
 <style>
-  :global(html),
-  :global(body),
-  :global(#app) {
-    margin: 0;
-    width: 100%;
-    height: 100%;
-    background: transparent;
-    overflow: hidden;
-  }
-
   .dock-root {
     width: 100vw;
     height: 100vh;
@@ -128,21 +130,16 @@
     display: flex;
     align-items: flex-end;
     border-radius: 24px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: linear-gradient(145deg, rgba(20, 26, 38, 0.74), rgba(10, 13, 20, 0.56));
-    box-shadow:
-      0 20px 60px rgba(0, 0, 0, 0.48),
-      inset 0 1px 0 rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(20px) saturate(1.35);
   }
 
   .bar.empty {
     padding: 16px 22px;
-    color: rgba(234, 241, 255, 0.6);
-    font: 500 13px Inter, system-ui, sans-serif;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 500;
   }
 
   .slot { border-radius: 18px; transition: opacity 0.12s, box-shadow 0.12s; }
   .slot.dragging { opacity: 0.35; }
-  .slot.over { box-shadow: 0 0 0 2px #6b8bff; }
+  .slot.over { box-shadow: 0 0 0 2px var(--accent); }
 </style>

@@ -1,3 +1,4 @@
+import './theme.css';
 import CalendarApp from './windows/calendar/CalendarApp.svelte';
 
 const app = new CalendarApp({

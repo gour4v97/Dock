@@ -63,7 +63,7 @@
     width: 4px;
     height: 4px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.55);
+    background: var(--text-muted);
     opacity: 0;
     transition: opacity 0.16s;
   }

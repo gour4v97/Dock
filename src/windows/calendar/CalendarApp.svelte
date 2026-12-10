@@ -15,6 +15,9 @@
     getDefaultCalendarPosition,
     resolveMonitor
   } from '../../lib/system/monitors';
+  import { applyTheme } from '../../lib/theme/theme';
+
+  $: applyTheme($settings);
 
   type CalendarDay = {
     date: Date;
@@ -198,9 +201,8 @@
 
 <main class="calendar-root">
   <section
-    class="calendar-card"
+    class="calendar-card surface"
     class:locked={$settings.locked}
-    style="opacity: {$settings.opacity}"
   >
     <header on:mousedown={startDrag}>
       <button
@@ -254,16 +256,6 @@
 </main>
 
 <style>
-  :global(html),
-  :global(body),
-  :global(#app) {
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    overflow: hidden;
-    background: transparent;
-  }
-
   .calendar-root {
     width: 100vw;
     height: 100vh;
@@ -276,18 +268,8 @@
     width: 226px;
     box-sizing: border-box;
     padding: 16px;
-    border: 1px solid rgba(255, 255, 255, 0.17);
     border-radius: 24px;
-    background: linear-gradient(
-      145deg,
-      rgba(21, 28, 39, 0.82),
-      rgba(10, 14, 21, 0.68)
-    );
-    color: #eaf1ff;
-    box-shadow: 0 20px 58px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.11);
-    backdrop-filter: blur(28px) saturate(1.35);
-    font-family: Inter, system-ui, sans-serif;
-    user-select: none;
+    font-family: var(--font, Inter, system-ui, sans-serif);
   }
 
   header {
@@ -324,7 +306,7 @@
   .month-button small {
     display: block;
     margin-top: 3px;
-    color: rgba(238, 244, 255, 0.42);
+    color: var(--text-faint);
     font-size: 10px;
   }
 
@@ -340,14 +322,14 @@
     place-items: center;
     border: 0;
     border-radius: 9px;
-    background: transparent;
+    background: var(--control);
     color: rgba(238, 244, 255, 0.7);
     font-size: 15px;
     cursor: pointer;
   }
 
   .navigation button:hover {
-    background: rgba(255, 255, 255, 0.14);
+    background: var(--control-hover);
   }
 
   .weekdays,
@@ -358,7 +340,7 @@
 
   .weekdays {
     margin-top: 16px;
-    color: rgba(238, 244, 255, 0.35);
+    color: var(--text-faint);
     font-size: 9px;
     font-weight: 700;
     text-align: center;
@@ -376,26 +358,19 @@
     display: grid;
     place-items: center;
     border-radius: 8px;
-    color: rgba(238, 244, 255, 0.78);
+    color: var(--text-muted);
     font-size: 10px;
     font-weight: 600;
   }
 
   .days span.outside {
-    color: rgba(238, 244, 255, 0.2);
+    color: var(--text-faint);
+    opacity: 0.5;
   }
 
   .days span.today {
-    color: #fff;
-    background: var(--accent, #6b8bff);
-    box-shadow: 0 5px 14px color-mix(in srgb, var(--accent, #6b8bff) 45%, transparent);
+    color: var(--on-accent);
+    background: var(--accent);
+    box-shadow: 0 5px 14px color-mix(in srgb, var(--accent) 45%, transparent);
   }
 </style>
-
-<svelte:head>
-  <style>
-    :root {
-      --accent: {$settings.accent};
-    }
-  </style>
-</svelte:head>

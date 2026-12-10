@@ -16,6 +16,9 @@
     getDefaultSearchPosition,
     resolveMonitor
   } from '../../lib/system/monitors';
+  import { applyTheme } from '../../lib/theme/theme';
+
+  $: applyTheme($settings);
 
   const appWindow = getCurrentWindow();
 
@@ -141,7 +144,7 @@
 
 <main class="search-root">
   <form
-    class="search-card"
+    class="search-card surface"
     on:mousedown={startDrag}
     on:submit|preventDefault={submitSearch}
   >
@@ -191,16 +194,6 @@
 </main>
 
 <style>
-  :global(html),
-  :global(body),
-  :global(#app) {
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    overflow: hidden;
-    background: transparent;
-  }
-
   .search-root {
     width: 100vw;
     height: 100vh;
@@ -217,19 +210,8 @@
     align-items: center;
     gap: 8px;
     padding: 7px 8px 7px 13px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 19px;
-    background: linear-gradient(
-      145deg,
-      rgba(21, 28, 39, 0.82),
-      rgba(10, 14, 21, 0.68)
-    );
-    box-shadow:
-      0 16px 48px rgba(0, 0, 0, 0.42),
-      inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(26px) saturate(1.35);
     cursor: grab;
-    user-select: none;
   }
 
   .search-card:active {
@@ -241,7 +223,7 @@
     height: 28px;
     display: grid;
     place-items: center;
-    color: rgba(235, 241, 255, 0.3);
+    color: var(--text-faint);
     flex: none;
   }
 
@@ -258,14 +240,14 @@
     border: 0;
     outline: 0;
     background: transparent;
-    color: #f0f5ff;
+    color: var(--text);
     font: 500 14px Inter, system-ui, sans-serif;
     cursor: text;
     user-select: text;
   }
 
   input::placeholder {
-    color: rgba(235, 241, 255, 0.4);
+    color: var(--text-faint);
   }
 
   button {
@@ -280,8 +262,8 @@
     display: grid;
     place-items: center;
     border-radius: 13px;
-    color: #fff;
-    background: var(--accent, #6b8bff);
+    color: var(--on-accent);
+    background: var(--accent);
     transition:
       transform 0.14s ease,
       filter 0.14s ease;
@@ -307,13 +289,13 @@
     display: grid;
     place-items: center;
     border-radius: 9px;
-    color: rgba(235, 241, 255, 0.5);
+    color: var(--text-faint);
     background: transparent;
   }
 
   .clear-button:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    background: var(--control);
   }
 
   .clear-button svg {
@@ -328,9 +310,4 @@
 
 <svelte:head>
   <title>Search</title>
-  <style>
-    :root {
-      --accent: {$settings.accent};
-    }
-  </style>
 </svelte:head>

@@ -1,7 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Clock from '../../lib/widgets/Clock.svelte';
-  import { initSettings } from '../../lib/stores/settings';
+  import { settings, initSettings } from '../../lib/stores/settings';
+  import { applyTheme } from '../../lib/theme/theme';
+
+  $: applyTheme($settings);
 
   let ready = false;
 

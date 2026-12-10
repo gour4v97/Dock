@@ -77,21 +77,21 @@
     gap: 7px;
     min-height: 20px;
     margin-bottom: 14px;
-    color: rgba(237, 243, 255, 0.72);
+    color: var(--text-muted);
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
   }
 
   .separator {
-    color: rgba(237, 243, 255, 0.3);
+    color: var(--text-faint);
   }
 
   .weather {
-    color: rgba(237, 243, 255, 0.9);
+    color: var(--text);
   }
 
   .muted {
-    color: rgba(237, 243, 255, 0.45);
+    color: var(--text-faint);
   }
 </style>

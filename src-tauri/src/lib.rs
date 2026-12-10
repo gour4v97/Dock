@@ -6,6 +6,29 @@ use tauri::{
     Manager, WebviewUrl, WebviewWindowBuilder,
 };
 
+const WIDGET_WINDOWS: [&str; 4] = ["main", "dock", "search", "calendar"];
+
+#[cfg(target_os = "windows")]
+fn tint_for(theme: &str) -> (u8, u8, u8, u8) {
+    if theme == "light" { (245, 247, 250, 140) } else { (18, 24, 35, 120) }
+}
+
+fn apply_vibrancy_all(app: &tauri::AppHandle, theme: &str) {
+    #[cfg(target_os = "windows")]
+    for label in WIDGET_WINDOWS {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window_vibrancy::apply_acrylic(&window, Some(tint_for(theme)));
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (app, theme);
+}
+
+#[tauri::command]
+fn set_vibrancy(app: tauri::AppHandle, theme: String) {
+    apply_vibrancy_all(&app, &theme);
+}
+
 fn open_settings(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("settings") {
         let _ = window.show();
@@ -40,7 +63,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             icons::extract_icon_data_url,
             icons::read_file_data_url,
-            icons::fetch_favicon_data_url
+            icons::fetch_favicon_data_url,
+            set_vibrancy
         ])
         .setup(|app| {
             let settings_item =
@@ -62,14 +86,8 @@ pub fn run() {
                 ],
             )?;
 
-            // Acrylic blur on the clock widget.
-            if let Some(window) = app.get_webview_window("main") {
-                #[cfg(target_os = "windows")]
-                {
-                    use window_vibrancy::apply_acrylic;
-                    let _ = apply_acrylic(&window, Some((18, 24, 35, 120)));
-                }
-            }
+            // Acrylic blur on all widget windows, following the theme.
+            apply_vibrancy_all(app.handle(), "dark");
 
             TrayIconBuilder::new()
                 .menu(&menu)

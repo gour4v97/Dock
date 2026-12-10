@@ -22,6 +22,10 @@
     cacheFavicon,
     iconUrlForPickedFile
   } from '../../lib/dock/icons';
+  import { applyTheme, FONT_OPTIONS } from '../../lib/theme/theme';
+  import { PRESETS } from '../../lib/theme/presets';
+
+  $: applyTheme($settings);
 
   const accents = ['#6b8bff', '#8a7dff', '#4fd1c5', '#ff8a7d', '#ffd166', '#ffffff'];
 
@@ -495,6 +499,59 @@
   <section class="group">
     <div class="row column">
       <div class="label">
+        <span class="title">Presets</span>
+        <span class="sub">One click sets theme, accent, font and opacity</span>
+      </div>
+      <div class="presets">
+        {#each PRESETS as p (p.id)}
+          <button
+            class="preset"
+            class:active={$settings.theme === p.theme && $settings.accent === p.accent && $settings.font === p.font}
+            style="--p-accent: {p.accent}; --p-bg: {p.theme === 'dark' ? '#141a26' : '#f3f5fa'}; --p-fg: {p.theme === 'dark' ? '#eef4ff' : '#111827'}"
+            on:click={() => patchSettings({ theme: p.theme, accent: p.accent, font: p.font, opacity: p.opacity })}
+          >
+            <span class="preset-clock">12:30</span>
+            <span class="preset-name">{p.name}</span>
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="label">
+        <span class="title">Light mode</span>
+        <span class="sub">Light glass surfaces and dark text</span>
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.theme === 'light'}
+          on:change={(e) => patchSettings({ theme: e.currentTarget.checked ? 'light' : 'dark' })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="row column">
+      <div class="label">
+        <span class="title">Font</span>
+        <span class="sub">Applies to every widget</span>
+      </div>
+      <select
+        class="select"
+        value={$settings.font}
+        on:change={(e) => patchSettings({ font: e.currentTarget.value })}
+      >
+        {#each FONT_OPTIONS as f}
+          <option value={f}>{f}</option>
+        {/each}
+      </select>
+    </div>
+  </section>
+
+  <section class="group">
+    <div class="row column">
+      <div class="label">
         <span class="title">Opacity</span>
         <span class="sub">{Math.round($settings.opacity * 100)}%</span>
       </div>
@@ -685,25 +742,24 @@
 <style>
   :global(body) {
     margin: 0;
-    background: #0a0d14;
+    background: var(--settings-bg);
   }
 
   .settings-root {
     min-height: 100vh;
     box-sizing: border-box;
     padding: 28px;
-    color: #eaf1ff;
-    font-family: Inter, system-ui, sans-serif;
-    background: radial-gradient(1200px 400px at 20% 0%, rgba(107, 139, 255, 0.14), transparent),
-      #0a0d14;
+    color: var(--text);
+    background: radial-gradient(1200px 400px at 20% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent),
+      var(--settings-bg);
   }
 
   header h1 { margin: 0; font-size: 22px; font-weight: 800; }
-  header p { margin: 6px 0 22px; color: rgba(234, 241, 255, 0.55); font-size: 13px; }
+  header p { margin: 6px 0 22px; color: var(--text-faint); font-size: 13px; }
 
   .group {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--control);
+    border: 1px solid var(--surface-border);
     border-radius: 18px;
     padding: 6px 18px;
     margin-bottom: 16px;
@@ -715,14 +771,14 @@
     justify-content: space-between;
     gap: 20px;
     padding: 16px 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid var(--surface-border);
   }
 
   .row:last-child { border-bottom: 0; }
   .row.column { flex-direction: column; align-items: stretch; }
 
   .title { display: block; font-size: 14.5px; font-weight: 600; }
-  .sub { display: block; margin-top: 3px; color: rgba(234, 241, 255, 0.5); font-size: 12.5px; }
+  .sub { display: block; margin-top: 3px; color: var(--text-faint); font-size: 12.5px; }
 
   .switch { position: relative; width: 46px; height: 28px; flex: none; }
   .switch input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
@@ -744,13 +800,13 @@
     background: #fff;
     transition: transform 0.18s;
   }
-  .switch input:checked + .track { background: #6b8bff; }
+  .switch input:checked + .track { background: var(--accent); }
   .switch input:checked + .track::after { transform: translateX(18px); }
 
   .slider {
     width: 100%;
     margin-top: 14px;
-    accent-color: #6b8bff;
+    accent-color: var(--accent);
   }
 
   .select {
@@ -758,9 +814,9 @@
     margin-top: 14px;
     padding: 11px 12px;
     border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(0, 0, 0, 0.25);
-    color: #eaf1ff;
+    border: 1px solid var(--surface-border);
+    background: var(--field);
+    color: var(--text);
     font: inherit;
     outline: none;
   }
@@ -776,9 +832,9 @@
     margin-top: 14px;
     padding: 11px 12px;
     border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(0, 0, 0, 0.25);
-    color: #eaf1ff;
+    border: 1px solid var(--surface-border);
+    background: var(--field);
+    color: var(--text);
     font: inherit;
     outline: none;
   }
@@ -786,6 +842,23 @@
     border-color: #6b8bff;
     box-shadow: 0 0 0 3px rgba(107, 139, 255, 0.16);
   }
+
+  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  .preset {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 12px 10px 10px;
+    border-radius: 14px;
+    border: 2px solid transparent;
+    background: var(--p-bg);
+    color: var(--p-fg);
+    text-align: left;
+    cursor: pointer;
+  }
+  .preset.active { border-color: var(--p-accent); }
+  .preset-clock { display: block; font-size: 22px; font-weight: 800; letter-spacing: -0.05em; color: var(--p-accent); }
+  .preset-name { display: block; margin-top: 6px; font-size: 11.5px; opacity: 0.75; }
 
   .swatches { display: flex; gap: 10px; margin-top: 14px; }
   .swatch {
@@ -795,7 +868,7 @@
     border: 2px solid transparent;
     cursor: pointer;
   }
-  .swatch.active { border-color: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); }
+  .swatch.active { border-color: var(--text); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); }
 
   .shortcut-list {
     list-style: none;
@@ -811,7 +884,7 @@
     gap: 10px;
     padding: 8px 10px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--control);
   }
   .chip {
     width: 28px;
@@ -837,22 +910,22 @@
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: rgba(234, 241, 255, 0.45);
+    color: var(--text-faint);
   }
   .actions { display: flex; gap: 6px; }
   .actions button {
     width: 28px;
     height: 28px;
     border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--surface-border);
     background: transparent;
-    color: #eaf1ff;
+    color: var(--text);
     cursor: pointer;
   }
   .actions button:disabled { opacity: 0.3; cursor: default; }
   .actions .danger:hover { background: rgba(255, 82, 82, 0.2); }
   .grip {
-    color: rgba(234, 241, 255, 0.35);
+    color: var(--text-faint);
     font-size: 13px;
     letter-spacing: 1px;
     cursor: grab;
@@ -860,7 +933,7 @@
   }
   .shortcut-list li.dragging { opacity: 0.4; }
   .shortcut-list li.drag-over {
-    outline: 2px solid #6b8bff;
+    outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
   .modal-overlay {
@@ -878,9 +951,8 @@
     padding: 22px;
     border-radius: 18px;
     border: 1px solid rgba(255, 255, 255, 0.1);
-    background: #12161f;
-    color: #eaf1ff;
-    font-family: Inter, system-ui, sans-serif;
+    background: var(--settings-bg);
+    color: var(--text);
   }
   .modal h2 { margin: 0 0 16px; font-size: 18px; font-weight: 800; }
   .modal .field {
@@ -891,13 +963,13 @@
     font-size: 13px;
     font-weight: 600;
   }
-  .modal .field > span { color: rgba(234, 241, 255, 0.7); }
+  .modal .field > span { color: var(--text-faint); }
   .modal .field input {
     padding: 10px 12px;
     border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(0, 0, 0, 0.25);
-    color: #eaf1ff;
+    border: 1px solid var(--surface-border);
+    background: var(--field);
+    color: var(--text);
     font: inherit;
   }
   .modal .field .select { margin-top: 0; }
@@ -913,9 +985,9 @@
     cursor: pointer;
   }
   .kind-switch button.active {
-    background: #6b8bff;
-    border-color: #6b8bff;
-    color: #fff;
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
     font-weight: 600;
   }
   .modal .swatches { margin-top: 0; }
@@ -931,16 +1003,16 @@
     min-width: 0;
     padding: 10px 12px;
     border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(0, 0, 0, 0.25);
-    color: #eaf1ff;
+    border: 1px solid var(--surface-border);
+    background: var(--field);
+    color: var(--text);
   }
   .primary {
     padding: 0 14px;
     border-radius: 10px;
     border: 0;
-    background: #6b8bff;
-    color: #fff;
+    background: var(--accent);
+    color: var(--on-accent);
     font-weight: 600;
     cursor: pointer;
   }
@@ -950,11 +1022,11 @@
     width: 100%;
     padding: 12px;
     border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--surface-border);
     background: transparent;
-    color: rgba(234, 241, 255, 0.8);
+    color: var(--text-muted);
     font-weight: 600;
     cursor: pointer;
   }
-  .ghost:hover { background: rgba(255, 255, 255, 0.06); }
+  .ghost:hover { background: var(--control-hover); }
 </style>

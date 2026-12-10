@@ -1,0 +1,30 @@
+:root {
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+html, body, #app {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: var(--font, Inter, system-ui, sans-serif);
+  color: var(--text, #eef4ff);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select {
+  font-family: inherit;
+}
+
+/* Every floating card */
+.surface {
+  border: 1px solid var(--surface-border);
+  background: var(--surface);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--surface-highlight);
+  opacity: var(--opacity, 1);
+  user-select: none;
+}
