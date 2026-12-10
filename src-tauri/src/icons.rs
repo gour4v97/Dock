@@ -161,3 +161,64 @@ fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
         Ok(format!("data:image/png;base64,{encoded}"))
     }
 }
+
+#[tauri::command]
+pub async fn read_file_data_url(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || read_file_blocking(path))
+        .await
+        .map_err(|error| format!("Read task failed: {error}"))?
+}
+
+fn read_file_blocking(path: String) -> Result<String, String> {
+    use base64::{engine::general_purpose, Engine as _};
+
+    let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
+
+    let mime = match path.rsplit('.').next().map(|e| e.to_lowercase()).as_deref() {
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        Some("ico") => "image/x-icon",
+        _ => "image/png",
+    };
+
+    Ok(format!(
+        "data:{mime};base64,{}",
+        general_purpose::STANDARD.encode(&bytes)
+    ))
+}
+
+#[tauri::command]
+pub async fn fetch_image_data_url(url: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || fetch_image_blocking(url))
+        .await
+        .map_err(|error| format!("Fetch task failed: {error}"))?
+}
+
+fn fetch_image_blocking(url: String) -> Result<String, String> {
+    use base64::{engine::general_purpose, Engine as _};
+    use std::io::Read;
+
+    // Only our own favicon endpoint is ever passed in; do not expose arbitrary fetch to user input.
+    let response = ureq::get(url.as_str()).call().map_err(|error| error.to_string())?;
+
+    let mime = response
+        .header("Content-Type")
+        .unwrap_or("image/png")
+        .split(';')
+        .next()
+        .unwrap_or("image/png")
+        .to_string();
+
+    let mut bytes = Vec::new();
+    response
+        .into_reader()
+        .take(1_000_000) // favicons are tiny; cap the read
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+
+    Ok(format!(
+        "data:{mime};base64,{}",
+        general_purpose::STANDARD.encode(&bytes)
+    ))
+}

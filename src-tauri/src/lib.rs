@@ -37,7 +37,11 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![icons::extract_icon_data_url])
+        .invoke_handler(tauri::generate_handler![
+            icons::extract_icon_data_url,
+            icons::read_file_data_url,
+            icons::fetch_image_data_url
+        ])
         .setup(|app| {
             let settings_item =
                 MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;

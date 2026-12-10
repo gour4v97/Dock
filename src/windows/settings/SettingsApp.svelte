@@ -16,8 +16,7 @@
   import { open } from '@tauri-apps/plugin-dialog';
   import { getMonitorOptions, type MonitorOption } from '../../lib/system/monitors';
   import {
-    faviconUrlFor,
-    isFaviconUrl,
+    cacheFavicon,
     iconUrlForPickedFile
   } from '../../lib/dock/icons';
 
@@ -36,9 +35,11 @@
   let editingId: string | null = null;
   let editLabel = '';
   let editTarget = '';
+  let editOriginalTarget = '';
   let editKind: ShortcutKind = 'url';
   let editColor = '#6b8bff';
   let editIconUrl: string | undefined = undefined;
+  let editIconReplaced = false;
 
   // Drag-to-reorder state
   let dragId: string | null = null;
@@ -64,12 +65,21 @@
     patchClock(DEFAULT_SETTINGS.clock);
   }
 
-  function addUrlShortcut() {
+  function normaliseUrl(target: string): string {
+    return /^https?:\/\//i.test(target) ? target : `https://${target}`;
+  }
+
+  async function addUrlShortcut() {
     const label = newLabel.trim();
     let target = newUrl.trim();
     if (!label || !target) return;
-    if (!/^https?:\/\//i.test(target)) target = `https://${target}`;
-    addShortcut({ label, kind: 'url', target, iconUrl: faviconUrlFor(target) });
+    target = normaliseUrl(target);
+    addShortcut({
+      label,
+      kind: 'url',
+      target,
+      iconUrl: await cacheFavicon(target)
+    });
     newLabel = '';
     newUrl = '';
   }
@@ -109,9 +119,11 @@
     editingId = s.id;
     editLabel = s.label;
     editTarget = s.target;
+    editOriginalTarget = s.target;
     editKind = s.kind;
     editColor = s.color;
     editIconUrl = s.iconUrl;
+    editIconReplaced = false;
   }
 
   function closeEdit() {
@@ -159,17 +171,18 @@
     dragOverId = null;
   }
 
-  function saveEdit() {
+  async function saveEdit() {
     if (!editingId) return;
     const label = editLabel.trim();
     let target = editTarget.trim();
     if (!label || !target) return;
-    if (editKind === 'url' && !/^https?:\/\//i.test(target)) target = `https://${target}`;
-    // A link whose icon is missing or is an old favicon follows its new
-    // URL; a custom image the user picked stays put.
+    if (editKind === 'url') target = normaliseUrl(target);
+    // The target moved and the icon was not replaced by hand in this
+    // session: fetch the new domain's favicon and cache it. A custom
+    // image the user just picked stays put.
     let iconUrl = editIconUrl;
-    if (editKind === 'url' && (!iconUrl || isFaviconUrl(iconUrl))) {
-      iconUrl = faviconUrlFor(target);
+    if (editKind === 'url' && target !== editOriginalTarget && !editIconReplaced) {
+      iconUrl = await cacheFavicon(target);
     }
     updateShortcut(editingId, {
       label,
@@ -210,7 +223,10 @@
     if (typeof picked !== 'string') return;
     try {
       const iconUrl = await iconUrlForPickedFile(picked);
-      if (iconUrl) editIconUrl = iconUrl;
+      if (iconUrl) {
+        editIconUrl = iconUrl;
+        editIconReplaced = true;
+      }
     } catch (error) {
       console.error('Could not load icon', error);
     }

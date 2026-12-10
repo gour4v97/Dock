@@ -2,8 +2,9 @@
   import { onMount } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import DockItem from './DockItem.svelte';
-  import { settings, initSettings } from '../../lib/stores/settings';
+  import { settings, initSettings, updateShortcut } from '../../lib/stores/settings';
   import { positionDock } from '../../lib/dock/launch';
+  import { cacheFavicon } from '../../lib/dock/icons';
   import { DOCK_GAP, DOCK_PADDING } from '../../lib/config/paths';
 
   let ready = false;
@@ -26,8 +27,19 @@
     else void appWindow.hide();
   }
 
+  // One-time: inline any favicon that is still a live URL (old settings or fresh seeds).
+  async function cacheRemoteFavicons() {
+    for (const s of $settings.dock.shortcuts) {
+      if (s.kind === 'url' && !s.iconUrl?.startsWith('data:')) {
+        const data = await cacheFavicon(s.target);
+        if (data?.startsWith('data:')) updateShortcut(s.id, { iconUrl: data });
+      }
+    }
+  }
+
   onMount(async () => {
     await initSettings();
+    void cacheRemoteFavicons();
 
     const appWindow = getCurrentWindow();
 
