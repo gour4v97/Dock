@@ -13,7 +13,7 @@
     DEFAULT_SETTINGS
   } from '../../lib/stores/settings';
   import type { Shortcut, ShortcutKind } from '../../lib/stores/settings';
-  import { open } from '@tauri-apps/plugin-dialog';
+  import { open, confirm } from '@tauri-apps/plugin-dialog';
   import { getMonitorOptions, type MonitorOption } from '../../lib/system/monitors';
   import {
     cacheFavicon,
@@ -232,16 +232,58 @@
     }
   }
 
-  async function browseEditTarget() {
+  // Pick an app/file and derive its icon; null when the picker is cancelled.
+  async function pickApp(): Promise<{ target: string; iconUrl: string | undefined } | null> {
     const picked = await open({
       multiple: false,
       directory: false,
       filters: [{ name: 'Programs', extensions: ['exe', 'lnk', 'bat', 'cmd'] }]
     });
-    if (typeof picked !== 'string') return;
-    editTarget = picked;
+    if (typeof picked !== 'string') return null;
+    let iconUrl: string | undefined;
+    try {
+      iconUrl = await iconUrlForPickedFile(picked);
+    } catch (error) {
+      console.error('Could not extract app icon', error);
+    }
+    return { target: picked, iconUrl };
+  }
+
+  async function confirmRemove(id: string, label: string) {
+    const ok = await confirm(`Remove "${label}" from the dock?`, {
+      title: 'Remove shortcut',
+      kind: 'warning'
+    });
+    if (ok) removeShortcut(id);
+  }
+
+  // Switch the shortcut being edited between link and app. Switching to
+  // an app opens the file picker right away; switching to a link clears
+  // the target and icon so a fresh domain can be typed in.
+  async function changeKind(kind: ShortcutKind) {
+    if (kind === editKind) return;
+    if (kind === 'app') {
+      const app = await pickApp();
+      if (!app) return; // cancelled: stay a link
+      editKind = 'app';
+      editTarget = app.target;
+      editIconUrl = app.iconUrl;
+      editIconReplaced = true;
+    } else {
+      editKind = 'url';
+      editTarget = '';
+      editIconUrl = undefined;
+      editIconReplaced = false;
+    }
+  }
+
+  async function browseEditTarget() {
+    const app = await pickApp();
+    if (!app) return;
+    editTarget = app.target;
     editKind = 'app';
-    await refreshEditIcon();
+    editIconUrl = app.iconUrl;
+    editIconReplaced = true;
   }
 </script>
 
@@ -420,7 +462,7 @@
             <span class="kind">{s.kind}</span>
             <div class="actions">
               <button on:click={() => openEdit(s)} aria-label={`Edit ${s.label}`}>✎</button>
-              <button class="danger" on:click={() => removeShortcut(s.id)}>✕</button>
+              <button class="danger" on:click={() => confirmRemove(s.id, s.label)}>✕</button>
             </div>
           </li>
         {/each}
@@ -459,13 +501,13 @@
         />
       </label>
 
-      <label class="field">
+      <div class="field">
         <span>Type</span>
-        <select class="select" bind:value={editKind}>
-          <option value="url">Website link</option>
-          <option value="app">App / file</option>
-        </select>
-      </label>
+        <div class="kind-switch">
+          <button class:active={editKind === 'url'} on:click={() => changeKind('url')}>Link</button>
+          <button class:active={editKind === 'app'} on:click={() => changeKind('app')}>App</button>
+        </div>
+      </div>
 
       {#if editKind === 'app'}
         <div class="field">
@@ -715,6 +757,23 @@
     font: inherit;
   }
   .modal .field .select { margin-top: 0; }
+  .kind-switch { display: flex; gap: 6px; }
+  .kind-switch button {
+    flex: 1;
+    padding: 8px 0;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: transparent;
+    color: rgba(234, 241, 255, 0.7);
+    font: inherit;
+    cursor: pointer;
+  }
+  .kind-switch button.active {
+    background: #6b8bff;
+    border-color: #6b8bff;
+    color: #fff;
+    font-weight: 600;
+  }
   .modal .swatches { margin-top: 0; }
   .modal .ghost { width: auto; padding: 10px 14px; }
   .modal .ghost.small { padding: 8px 10px; font-size: 12.5px; }

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import DockItem from './DockItem.svelte';
-  import { settings, initSettings, updateShortcut } from '../../lib/stores/settings';
+  import { settings, initSettings, updateShortcut, reorderShortcuts } from '../../lib/stores/settings';
   import { positionDock } from '../../lib/dock/launch';
   import { cacheFavicon } from '../../lib/dock/icons';
   import { DOCK_GAP, DOCK_PADDING } from '../../lib/config/paths';
@@ -37,6 +37,26 @@
     }
   }
 
+  let dragIndex: number | null = null;
+  let overIndex: number | null = null;
+  let lastDropAt = 0;
+
+  function dropAt(index: number) {
+    if (dragIndex === null) return;
+    reorderShortcuts(dragIndex, index);
+    dragIndex = null;
+    overIndex = null;
+    lastDropAt = Date.now();
+  }
+
+  // A drag that ends in a drop must not also launch the app underneath.
+  function swallowClickAfterDrag(event: MouseEvent) {
+    if (Date.now() - lastDropAt < 200) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
   onMount(async () => {
     await initSettings();
     void cacheRemoteFavicons();
@@ -60,8 +80,24 @@
 <main class="dock-root">
   {#if shortcuts.length}
     <nav class="bar" style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px">
-      {#each shortcuts as shortcut (shortcut.id)}
-        <DockItem {shortcut} {magnify} />
+      {#each shortcuts as shortcut, i (shortcut.id)}
+        <div
+          class="slot"
+          class:dragging={dragIndex === i}
+          class:over={overIndex === i && dragIndex !== i}
+          draggable="true"
+          on:dragstart={() => (dragIndex = i)}
+          on:dragover|preventDefault={() => (overIndex = i)}
+          on:drop|preventDefault={() => dropAt(i)}
+          on:dragend={() => {
+            dragIndex = null;
+            overIndex = null;
+          }}
+          on:click|capture={swallowClickAfterDrag}
+          role="listitem"
+        >
+          <DockItem {shortcut} {magnify} />
+        </div>
       {/each}
     </nav>
   {:else}
@@ -105,4 +141,8 @@
     color: rgba(234, 241, 255, 0.6);
     font: 500 13px Inter, system-ui, sans-serif;
   }
+
+  .slot { border-radius: 18px; transition: opacity 0.12s, box-shadow 0.12s; }
+  .slot.dragging { opacity: 0.35; }
+  .slot.over { box-shadow: 0 0 0 2px #6b8bff; }
 </style>

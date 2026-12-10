@@ -1,24 +1,28 @@
 import { invoke } from '@tauri-apps/api/core';
 
-export function faviconUrlFor(target: string): string | undefined {
+function hostnameOf(target: string): string | undefined {
   try {
-    const url = new URL(/^https?:\/\//i.test(target) ? target : `https://${target}`);
-    return `https://www.google.com/s2/favicons?domain=${url.hostname}&sz=64`;
+    return new URL(/^https?:\/\//i.test(target) ? target : `https://${target}`).hostname;
   } catch {
     return undefined;
   }
 }
 
-/** Fetch the favicon once and inline it as a data URL, so the dock never hits the network at render time. */
+export function faviconUrlFor(target: string): string | undefined {
+  const host = hostnameOf(target);
+  return host ? `https://www.google.com/s2/favicons?domain=${host}&sz=64` : undefined;
+}
+
+/** Fetch once and inline as a data URL, so the dock never hits the network at render time. */
 export async function cacheFavicon(target: string): Promise<string | undefined> {
-  const url = faviconUrlFor(target);
-  if (!url) return undefined;
+  const domain = hostnameOf(target);
+  if (!domain) return undefined;
 
   try {
-    return await invoke<string>('fetch_image_data_url', { url });
+    return await invoke<string>('fetch_favicon_data_url', { domain });
   } catch (error) {
     console.error('Could not cache favicon', error);
-    return url; // graceful fallback to the live URL
+    return faviconUrlFor(target); // fall back to the live URL
   }
 }
 

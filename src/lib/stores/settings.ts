@@ -214,3 +214,14 @@ export function moveShortcutTo(id: string, toIndex: number) {
     return mergeSettings({ ...current, dock: { ...current.dock, shortcuts: list } });
   });
 }
+
+export function reorderShortcuts(fromIndex: number, toIndex: number) {
+  settings.update((current) => {
+    const list = [...current.dock.shortcuts];
+    if (fromIndex < 0 || fromIndex >= list.length) return current;
+    const [moved] = list.splice(fromIndex, 1);
+    const clamped = Math.max(0, Math.min(toIndex, list.length));
+    list.splice(clamped, 0, moved);
+    return mergeSettings({ ...current, dock: { ...current.dock, shortcuts: list } });
+  });
+}

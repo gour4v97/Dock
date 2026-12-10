@@ -162,6 +162,28 @@ fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
     }
 }
 
+const MAX_ICON_BYTES: u64 = 8 * 1024 * 1024; // picked files bigger than this are rejected, not resized
+const ICON_PX: u32 = 64; // matches the dock tile; keeps settings.json small
+
+fn encode_png_data_url(image: image::DynamicImage) -> Result<String, String> {
+    use base64::{engine::general_purpose, Engine as _};
+    use image::ImageFormat;
+    use std::io::Cursor;
+
+    // Always downscale and re-encode: a 12 MP photo would otherwise sit in settings.json as base64
+    let thumb = image.thumbnail(ICON_PX, ICON_PX);
+
+    let mut cursor = Cursor::new(Vec::new());
+    thumb
+        .write_to(&mut cursor, ImageFormat::Png)
+        .map_err(|error| format!("Could not encode icon PNG: {error}"))?;
+
+    Ok(format!(
+        "data:image/png;base64,{}",
+        general_purpose::STANDARD.encode(cursor.into_inner())
+    ))
+}
+
 #[tauri::command]
 pub async fn read_file_data_url(path: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || read_file_blocking(path))
@@ -170,55 +192,91 @@ pub async fn read_file_data_url(path: String) -> Result<String, String> {
 }
 
 fn read_file_blocking(path: String) -> Result<String, String> {
-    use base64::{engine::general_purpose, Engine as _};
+    let ext = path
+        .rsplit('.')
+        .next()
+        .map(|e| e.to_lowercase())
+        .unwrap_or_default();
+
+    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "ico") {
+        return Err(format!("Unsupported icon file type: .{ext}"));
+    }
+
+    let size = std::fs::metadata(&path)
+        .map_err(|error| error.to_string())?
+        .len();
+
+    if size > MAX_ICON_BYTES {
+        return Err(format!(
+            "Image is {} MB; pick one under {} MB",
+            size / 1_048_576,
+            MAX_ICON_BYTES / 1_048_576
+        ));
+    }
 
     let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
+    let image = image::load_from_memory(&bytes)
+        .map_err(|error| format!("Could not decode image: {error}"))?;
+    encode_png_data_url(image)
+}
 
-    let mime = match path.rsplit('.').next().map(|e| e.to_lowercase()).as_deref() {
-        Some("jpg") | Some("jpeg") => "image/jpeg",
-        Some("webp") => "image/webp",
-        Some("gif") => "image/gif",
-        Some("ico") => "image/x-icon",
-        _ => "image/png",
-    };
-
-    Ok(format!(
-        "data:{mime};base64,{}",
-        general_purpose::STANDARD.encode(&bytes)
-    ))
+/// Domain only, never a full URL: the URL is built here so the webview cannot point this at an internal host.
+fn is_safe_domain(domain: &str) -> bool {
+    !domain.is_empty()
+        && domain.len() <= 253
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && domain.contains('.')
+        && domain
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
 }
 
 #[tauri::command]
-pub async fn fetch_image_data_url(url: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || fetch_image_blocking(url))
+pub async fn fetch_favicon_data_url(domain: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || fetch_favicon_blocking(domain))
         .await
         .map_err(|error| format!("Fetch task failed: {error}"))?
 }
 
-fn fetch_image_blocking(url: String) -> Result<String, String> {
-    use base64::{engine::general_purpose, Engine as _};
+fn fetch_favicon_blocking(domain: String) -> Result<String, String> {
     use std::io::Read;
 
-    // Only our own favicon endpoint is ever passed in; do not expose arbitrary fetch to user input.
-    let response = ureq::get(url.as_str()).call().map_err(|error| error.to_string())?;
+    if !is_safe_domain(&domain) {
+        return Err(format!("Refusing to fetch favicon for: {domain}"));
+    }
 
-    let mime = response
-        .header("Content-Type")
-        .unwrap_or("image/png")
-        .split(';')
-        .next()
-        .unwrap_or("image/png")
-        .to_string();
+    let url = format!("https://www.google.com/s2/favicons?domain={domain}&sz=64");
+
+    let response = ureq::get(url.as_str()).call().map_err(|error| error.to_string())?;
 
     let mut bytes = Vec::new();
     response
         .into_reader()
-        .take(1_000_000) // favicons are tiny; cap the read
+        .take(512 * 1024) // favicons are tiny
         .read_to_end(&mut bytes)
         .map_err(|error| error.to_string())?;
 
-    Ok(format!(
-        "data:{mime};base64,{}",
-        general_purpose::STANDARD.encode(&bytes)
-    ))
+    let image = image::load_from_memory(&bytes)
+        .map_err(|error| format!("Could not decode favicon: {error}"))?;
+
+    encode_png_data_url(image)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_safe_domain;
+
+    #[test]
+    fn rejects_anything_that_is_not_a_plain_domain() {
+        assert!(is_safe_domain("youtube.com"));
+        assert!(is_safe_domain("music.youtube.com"));
+
+        assert!(!is_safe_domain("localhost"));
+        assert!(!is_safe_domain("127.0.0.1:8080"));
+        assert!(!is_safe_domain("evil.com/../admin"));
+        assert!(!is_safe_domain("evil.com&domain=internal"));
+        assert!(!is_safe_domain("169.254.169.254/latest"));
+        assert!(!is_safe_domain(""));
+    }
 }

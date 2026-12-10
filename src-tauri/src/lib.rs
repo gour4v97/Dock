@@ -40,7 +40,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             icons::extract_icon_data_url,
             icons::read_file_data_url,
-            icons::fetch_image_data_url
+            icons::fetch_favicon_data_url
         ])
         .setup(|app| {
             let settings_item =
