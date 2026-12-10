@@ -30,3 +30,8 @@ dist-ssr
 # Tauri
 src-tauri/target
 src-tauri/gen
+
+# Generated app icons (regenerate with: pnpm tauri icon src-tauri/icons/icon.svg)
+src-tauri/icons/*.png
+src-tauri/icons/*.ico
+src-tauri/icons/*.icns

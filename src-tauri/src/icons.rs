@@ -47,13 +47,13 @@ fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
             SHGFI_ICON | SHGFI_LARGEICON,
         );
 
-        if result == 0 || shell_info.hIcon == 0 {
+        if result == 0 || shell_info.hIcon.is_null() {
             return Err(format!("Could not extract icon for: {path}"));
         }
 
-        let memory_dc = CreateCompatibleDC(0);
+        let memory_dc = CreateCompatibleDC(null_mut());
 
-        if memory_dc == 0 {
+        if memory_dc.is_null() {
             let _ = DestroyIcon(shell_info.hIcon);
             return Err("Could not create memory device context".to_string());
         }
@@ -73,11 +73,11 @@ fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
             &bitmap_info,
             DIB_RGB_COLORS,
             &mut bits,
-            0,
+            null_mut(),
             0,
         );
 
-        if bitmap == 0 || bits.is_null() {
+        if bitmap.is_null() || bits.is_null() {
             let _ = DeleteDC(memory_dc);
             let _ = DestroyIcon(shell_info.hIcon);
             return Err("Could not create icon bitmap".to_string());
@@ -93,7 +93,7 @@ fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
             ICON_SIZE,
             ICON_SIZE,
             0,
-            0,
+            null_mut(),
             DI_NORMAL,
         );
 
