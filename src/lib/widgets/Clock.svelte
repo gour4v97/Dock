@@ -117,13 +117,13 @@
   }
 </script>
 
+<!-- Window dragging is pointer-only via Tauri's startDragging() -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
   class="clock-card surface"
   class:locked
   on:mousedown={startDrag}
-  role="button"
-  tabindex="0"
-  aria-label="Draggable desktop clock"
+  aria-label="Desktop clock"
 >
   <WeatherLine {date} />
 

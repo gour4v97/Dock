@@ -204,6 +204,8 @@
     class="calendar-card surface"
     class:locked={$settings.locked}
   >
+    <!-- Window dragging is pointer-only; buttons inside handle keyboard interaction -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <header on:mousedown={startDrag}>
       <button
         class="month-button"

@@ -143,6 +143,8 @@
 </script>
 
 <main class="search-root">
+  <!-- Window dragging is pointer-only; input and buttons inside handle keyboard interaction -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <form
     class="search-card surface"
     on:mousedown={startDrag}

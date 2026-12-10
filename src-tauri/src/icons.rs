@@ -252,6 +252,7 @@ fn fetch_favicon_blocking(domain: String) -> Result<String, String> {
 
     let mut bytes = Vec::new();
     response
+        .into_body()
         .into_reader()
         .take(512 * 1024) // favicons are tiny
         .read_to_end(&mut bytes)

@@ -93,6 +93,8 @@
   {#if shortcuts.length}
     <nav class="bar surface" style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px">
       {#each shortcuts as shortcut, i (shortcut.id)}
+        <!-- Capture-phase guard suppresses accidental click after mouse drag-drop; keyboard users activate the inner button directly -->
+        <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
         <div
           class="slot"
           class:dragging={dragIndex === i}
@@ -106,7 +108,6 @@
             overIndex = null;
           }}
           on:click|capture={swallowClickAfterDrag}
-          role="listitem"
         >
           <DockItem {shortcut} {magnify} />
         </div>

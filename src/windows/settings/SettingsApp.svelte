@@ -298,6 +298,8 @@
   }
 </script>
 
+<svelte:window on:keydown={(e) => editingId && e.key === 'Escape' && closeEdit()} />
+
 <main class="settings-root">
   <header>
     <h1>dock settings</h1>
@@ -668,6 +670,8 @@
 </main>
 
 {#if editingId}
+  <!-- Keyboard users can dismiss with Escape or Cancel -->
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
   <div class="modal-overlay" on:click|self={closeEdit}>
     <div class="modal" role="dialog" aria-label="Edit shortcut">
       <h2>Edit shortcut</h2>
@@ -972,7 +976,6 @@
     color: var(--text);
     font: inherit;
   }
-  .modal .field .select { margin-top: 0; }
   .kind-switch { display: flex; gap: 6px; }
   .kind-switch button {
     flex: 1;
