@@ -19,7 +19,8 @@ export default defineConfig({
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         settings: resolve(import.meta.dirname, 'settings.html'),
-        dock: resolve(import.meta.dirname, 'dock.html')
+        dock: resolve(import.meta.dirname, 'dock.html'),
+        search: resolve(import.meta.dirname, 'search.html')
       }
     }
   }

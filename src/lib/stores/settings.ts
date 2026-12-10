@@ -40,6 +40,12 @@ export type Settings = {
     monitorKey: string;
     shortcuts: Shortcut[];
   };
+  search: {
+    enabled: boolean;
+    monitorKey: string;
+    x: number | null;
+    y: number | null;
+  };
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -59,6 +65,12 @@ export const DEFAULT_SETTINGS: Settings = {
     magnify: true,
     monitorKey: 'primary',
     shortcuts: DEFAULT_SHORTCUTS
+  },
+  search: {
+    enabled: true,
+    monitorKey: 'primary',
+    x: null,
+    y: null
   }
 };
 
@@ -76,6 +88,10 @@ function mergeSettings(partial: Partial<Settings>): Settings {
     ...base.dock,
     ...(partial.dock ?? {}),
     shortcuts: partial.dock?.shortcuts ?? base.dock.shortcuts
+  };
+  merged.search = {
+    ...base.search,
+    ...(partial.search ?? {})
   };
   return merged;
 }
@@ -151,6 +167,15 @@ export function patchClock(patch: Partial<Settings['clock']>) {
 export function patchDock(patch: Partial<Settings['dock']>) {
   settings.update((current) =>
     mergeSettings({ ...current, dock: { ...current.dock, ...patch } })
+  );
+}
+
+export function patchSearch(patch: Partial<Settings['search']>) {
+  settings.update((current) =>
+    mergeSettings({
+      ...current,
+      search: { ...current.search, ...patch }
+    })
   );
 }
 

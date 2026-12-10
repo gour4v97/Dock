@@ -89,3 +89,25 @@ export function getDefaultClockPosition(monitor: Monitor) {
     y: monitor.position.y + margin
   };
 }
+
+export function getDefaultSearchPosition(
+  monitor: Monitor,
+  widthLogical = 480,
+  heightLogical = 96
+) {
+  const scale = monitor.scaleFactor || 1;
+  const width = Math.round(widthLogical * scale);
+  const height = Math.round(heightLogical * scale);
+
+  return {
+    x: Math.round(
+      monitor.position.x + (monitor.size.width - width) / 2
+    ),
+    y: Math.round(
+      monitor.position.y +
+        monitor.size.height -
+        height -
+        150 * scale
+    )
+  };
+}

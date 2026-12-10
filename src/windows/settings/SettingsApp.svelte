@@ -6,6 +6,7 @@
     patchSettings,
     patchClock,
     patchDock,
+    patchSearch,
     addShortcut,
     removeShortcut,
     updateShortcut,
@@ -63,6 +64,8 @@
   function resetDefaults() {
     patchSettings(DEFAULT_SETTINGS);
     patchClock(DEFAULT_SETTINGS.clock);
+    patchDock(DEFAULT_SETTINGS.dock);
+    patchSearch(DEFAULT_SETTINGS.search);
   }
 
   function normaliseUrl(target: string): string {
@@ -362,6 +365,43 @@
 
     <div class="row column">
       <button class="ghost" on:click={loadDisplays}>Refresh displays</button>
+    </div>
+  </section>
+
+  <section class="group">
+    <div class="row">
+      <div class="label">
+        <span class="title">Show search bar</span>
+        <span class="sub">Floating Google search and URL launcher</span>
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.search.enabled}
+          on:change={(e) => patchSearch({ enabled: e.currentTarget.checked })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="row column">
+      <div class="label">
+        <span class="title">Search display</span>
+        <span class="sub">Choose which monitor shows the search bar</span>
+      </div>
+      <select
+        class="select"
+        value={$settings.search.monitorKey}
+        on:change={(e) => patchSearch({ monitorKey: e.currentTarget.value, x: null, y: null })}
+      >
+        {#each monitorOptions as option}
+          <option value={option.key}>{option.label}</option>
+        {/each}
+      </select>
+    </div>
+
+    <div class="row column">
+      <button class="ghost" on:click={() => patchSearch({ x: null, y: null })}>Reset search position</button>
     </div>
   </section>
 
