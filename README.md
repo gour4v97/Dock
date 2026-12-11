@@ -1,48 +1,42 @@
 # Dock
 
-A customisable Windows desktop shell in one app: desktop widgets (big clock first), a floating app dock, and a theme engine — built with Tauri 2 + Svelte 5. Windows first.
+A customisable Windows desktop shell in one app: a clock widget with a weather line, a floating app dock, a search bar, a monthly calendar, and a theme engine. Windows 10/11.
 
-The full roadmap lives in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
+Built with Tauri 2 + Svelte 5 + TypeScript. The full build plan lives in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
-## What works so far
+## What it does
 
-- **Phase 1 — Clock widget:** transparent, borderless, always-on-top clock window. Drag to move, position saved to app config, tray menu (Show / Hide / Quit), Acrylic blur on Windows.
-- **Phase 2 — Settings:** a settings window with a shared persisted store (`dock/settings.json`). Lock position, 24-hour clock, opacity slider and accent colour apply to the clock live.
-- **Phase 3 — Floating dock:** bottom-centre translucent bar with launchable shortcuts (YouTube, ChatGPT, Claude, GitHub by default). Hover magnification, add links or apps from settings, reorder/remove, show/hide from the tray. Shortcuts persist.
+- **Clock** — transparent, borderless, always-on-top. Drag to move, position saved. Weather line above the time (Open-Meteo, 30-minute cache, °C/°F).
+- **Calendar** — draggable monthly calendar, today highlighted, position saved per display.
+- **Search bar** — floating, draggable. Type and hit Enter to search Google, or paste a URL to open it directly.
+- **Dock** — bottom-centre bar with launchable shortcuts (YouTube, ChatGPT, Claude, GitHub by default). Hover magnification, add/edit/remove/reorder, real icons pulled from Windows apps, favicons cached offline.
+- **Themes** — six presets (Night Street, Neon, Mint Terminal, Amber, Daylight, Paper), light/dark mode, font picker, accent colour and opacity, with real acrylic on every widget window.
+- **Displays** — multi-monitor aware with DPI-correct positioning; each widget remembers its own display and position.
 
 ## Run it
 
 ```bash
 pnpm install
-pnpm tauri icon src-tauri/icons/icon.svg   # generates the PNG/ICO/ICNS app icons once
+pnpm tauri icon src-tauri/icons/icon.svg   # generates the app icons once
 pnpm tauri dev
 ```
+
+Needs the MSVC C++ Build Tools for the Rust side, and a working Edge WebView2 runtime.
 
 ## Structure
 
 ```text
-index.html / settings.html / dock.html   # the three window entries
-vite.config.ts                           # three Vite entry points
-src/
-  main.ts / settings-main.ts / dock-main.ts
-  app.css
-  lib/
-    config/paths.ts                      # config paths + dock constants
-    stores/settings.ts                   # shared persisted settings store
-    dock/launch.ts / defaults.ts         # dock launch + sizing, seed shortcuts
-    widgets/Clock.svelte
-  windows/
-    clock/ClockApp.svelte
-    settings/SettingsApp.svelte
-    dock/DockApp.svelte / DockItem.svelte
-src-tauri/
-  src/lib.rs / main.rs                   # tray, windows, plugins
-  tauri.conf.json                        # main + dock windows
-  capabilities/default.json
+src/                  # Svelte 5 entries: main, settings, dock, search, calendar
+  theme.css           # shared theme tokens (light/dark, accent, fonts)
+  lib/                # settings store, theme, monitors, weather, dock helpers
+  windows/            # one Svelte app per window
+src-tauri/            # Rust: tray, windows, icon extraction, favicon fetch
+  Cargo.lock          # pinned dependencies
+docs/BUILD_PLAN.md    # the full phase plan
 ```
 
 Settings are stored as JSON in the app config dir (`dock/settings.json`).
 
-## Next up
+## Status
 
-Real Windows icon extraction for dock tiles (Phase 3.5 — a Rust command pulling HICONs from `.exe`/`.lnk` as PNG bytes), then multi-monitor handling. See the build plan for the full phase list.
+No installer yet — build from source. Next up is the last phase from the plan: installer, auto-update, and a first-run onboarding window.
