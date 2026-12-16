@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { getVersion } from '@tauri-apps/api/app';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { DISPLAYS_CHANGED_EVENT } from '../../lib/config/paths';
@@ -16,6 +17,8 @@
     removeShortcut,
     updateShortcut,
     moveShortcutTo,
+    exportSettingsJson,
+    restoreSettingsFromJson,
     DEFAULT_SETTINGS
   } from '../../lib/stores/settings';
   import type {
@@ -28,12 +31,13 @@
     Shortcut,
     ShortcutKind
   } from '../../lib/stores/settings';
-  import { open, confirm } from '@tauri-apps/plugin-dialog';
+  import { open, save, confirm } from '@tauri-apps/plugin-dialog';
   import {
     enable as enableAutostart,
     disable as disableAutostart,
     isEnabled as isAutostartEnabled
   } from '@tauri-apps/plugin-autostart';
+  import { check as checkForAppUpdate, type Update } from '@tauri-apps/plugin-updater';
   import { getMonitorOptions, type MonitorOption } from '../../lib/system/monitors';
   import {
     buildAppShortcutInput,
@@ -43,7 +47,7 @@
     iconUrlForPickedFile
   } from '../../lib/dock/icons';
   import { applyTheme, FONT_OPTIONS } from '../../lib/theme/theme';
-  import { PRESETS, type Preset } from '../../lib/theme/presets';
+  import { PRESETS, applyPreset, isPresetActive } from '../../lib/theme/presets';
 
   let ready = false;
 
@@ -178,6 +182,111 @@
     }
   }
 
+  // Backup / restore state
+  let backupStatus = '';
+  let backupError = false;
+
+  async function exportBackup() {
+    backupStatus = '';
+    backupError = false;
+    const picked = await save({
+      title: 'Export Dock settings backup',
+      defaultPath: 'dock-settings.json',
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    });
+    if (typeof picked !== 'string') return;
+    try {
+      await invoke('export_settings_backup', {
+        path: picked,
+        json: exportSettingsJson()
+      });
+      backupStatus = 'Settings backup exported';
+    } catch (error) {
+      backupError = true;
+      backupStatus =
+        typeof error === 'string' ? error : 'Could not export settings backup';
+    }
+  }
+
+  async function importBackup() {
+    backupStatus = '';
+    backupError = false;
+    const picked = await open({
+      title: 'Restore Dock settings backup',
+      multiple: false,
+      directory: false,
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    });
+    if (typeof picked !== 'string') return;
+    try {
+      const raw = await invoke<string>('import_settings_backup', { path: picked });
+      restoreSettingsFromJson(raw);
+      backupStatus = 'Settings restored from backup';
+    } catch (error) {
+      backupError = true;
+      const msg = error instanceof Error ? error.message : String(error);
+      backupStatus = `Could not restore backup: ${msg}`;
+    }
+  }
+
+  // Updater state
+  let appVersion = '';
+  let updateChecking = false;
+  let updateInstalling = false;
+  let updateStatus = '';
+  let availableUpdate: Update | null = null;
+
+  async function checkUpdates() {
+    updateChecking = true;
+    updateStatus = '';
+    if (availableUpdate) {
+      await availableUpdate.close().catch(() => {});
+      availableUpdate = null;
+    }
+    try {
+      const update = await checkForAppUpdate();
+      if (update) {
+        availableUpdate = update;
+        updateStatus = `Update v${update.version} available`;
+      } else {
+        updateStatus = appVersion ? `Up to date (v${appVersion})` : 'Up to date';
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      updateStatus = msg.toLowerCase().includes('pubkey')
+        ? 'Updater signing key is not configured yet'
+        : `Update check failed: ${msg}`;
+    } finally {
+      updateChecking = false;
+    }
+  }
+
+  async function installUpdate() {
+    if (!availableUpdate) return;
+    updateInstalling = true;
+    let downloaded = 0;
+    let total = 0;
+    try {
+      await availableUpdate.downloadAndInstall((event) => {
+        if (event.event === 'Started') {
+          total = event.data.contentLength ?? 0;
+          updateStatus = 'Downloading update…';
+        } else if (event.event === 'Progress') {
+          downloaded += event.data.chunkLength;
+          if (total > 0) {
+            updateStatus = `Downloading… ${Math.min(100, Math.round((downloaded / total) * 100))}%`;
+          }
+        } else if (event.event === 'Finished') {
+          updateStatus = 'Installing update…';
+        }
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      updateStatus = `Update failed: ${msg}`;
+      updateInstalling = false;
+    }
+  }
+
   onMount(() => {
     let unlistenDisplays: (() => void) | undefined;
 
@@ -185,6 +294,11 @@
       await initSettings();
       ready = true;
       await loadDisplays();
+      try {
+        appVersion = await getVersion();
+      } catch (error) {
+        console.error('Could not read app version', error);
+      }
       try {
         autostart = await isAutostartEnabled();
       } catch (error) {
@@ -196,35 +310,10 @@
     })();
 
     return () => {
+      void availableUpdate?.close();
       unlistenDisplays?.();
     };
   });
-
-  function applyPreset(p: Preset) {
-    patchSettings({
-      theme: p.theme,
-      accent: p.accent,
-      font: p.font,
-      opacity: p.opacity,
-      blur: p.blur
-    });
-    patchDock({
-      iconShape: p.iconShape,
-      iconStyle: p.iconStyle
-    });
-  }
-
-  function isPresetActive(p: Preset, s: Settings): boolean {
-    return (
-      s.theme === p.theme &&
-      s.accent === p.accent &&
-      s.font === p.font &&
-      s.blur === p.blur &&
-      Math.abs(s.opacity - p.opacity) < 0.005 &&
-      s.dock.iconShape === p.iconShape &&
-      s.dock.iconStyle === p.iconStyle
-    );
-  }
 
   function resetDefaults() {
     patchSettings(DEFAULT_SETTINGS);
@@ -1092,7 +1181,52 @@
     </div>
   </section>
 
-  <footer>
+  <section class="group">
+    <div class="row column">
+      <div class="label">
+        <span class="title">Backup &amp; restore</span>
+        <span class="sub">Export your settings and shortcuts as JSON or restore a backup</span>
+      </div>
+      <div class="backup-actions">
+        <button class="ghost" on:click={exportBackup}>Export JSON…</button>
+        <button class="ghost" on:click={importBackup}>Import JSON…</button>
+      </div>
+      {#if backupStatus}
+        <span class="sub" class:error-note={backupError}>{backupStatus}</span>
+      {/if}
+    </div>
+
+    <div class="row">
+      <div class="label">
+        <span class="title">Updates</span>
+        <span class="sub">
+          {updateStatus || (appVersion ? `Current version v${appVersion}` : 'Check GitHub releases for updates')}
+        </span>
+      </div>
+      {#if availableUpdate}
+        <button
+          class="primary update-btn"
+          disabled={updateInstalling}
+          on:click={installUpdate}
+        >
+          {updateInstalling ? 'Installing…' : 'Install update'}
+        </button>
+      {:else}
+        <button
+          class="ghost update-btn"
+          disabled={updateChecking}
+          on:click={checkUpdates}
+        >
+          {updateChecking ? 'Checking…' : 'Check for updates'}
+        </button>
+      {/if}
+    </div>
+  </section>
+
+  <footer class="settings-footer">
+    <button class="ghost" on:click={() => void invoke('open_onboarding_window')}>
+      Run setup wizard…
+    </button>
     <button class="ghost" on:click={resetDefaults}>Reset to defaults</button>
   </footer>
 </main>
@@ -1662,6 +1796,7 @@
   }
 
   footer { margin-top: 8px; }
+  .settings-footer { display: flex; flex-direction: column; gap: 10px; }
   .ghost {
     width: 100%;
     padding: 12px;
@@ -1673,4 +1808,19 @@
     cursor: pointer;
   }
   .ghost:hover { background: var(--control-hover); }
+  .update-btn {
+    width: auto;
+    flex: none;
+    padding: 9px 14px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .backup-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .backup-actions .ghost {
+    flex: 1;
+  }
 </style>

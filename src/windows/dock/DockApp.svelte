@@ -467,6 +467,9 @@
 
   onMount(async () => {
     await initSettings();
+    if (!$settings.onboardingCompleted) {
+      void invoke('open_onboarding_window');
+    }
     void hydrateMissingIcons($settings.dock.shortcuts);
     void resolveMissingLnkHints($settings.dock.shortcuts);
 

@@ -1,4 +1,10 @@
-import type { IconShape, IconStyle, Settings } from '../stores/settings';
+import {
+  patchDock,
+  patchSettings,
+  type IconShape,
+  type IconStyle,
+  type Settings
+} from '../stores/settings';
 
 export type Preset = Pick<Settings, 'theme' | 'accent' | 'font' | 'opacity' | 'blur'> & {
   id: string;
@@ -6,6 +12,32 @@ export type Preset = Pick<Settings, 'theme' | 'accent' | 'font' | 'opacity' | 'b
   iconShape: IconShape;
   iconStyle: IconStyle;
 };
+
+export function applyPreset(p: Preset) {
+  patchSettings({
+    theme: p.theme,
+    accent: p.accent,
+    font: p.font,
+    opacity: p.opacity,
+    blur: p.blur
+  });
+  patchDock({
+    iconShape: p.iconShape,
+    iconStyle: p.iconStyle
+  });
+}
+
+export function isPresetActive(p: Preset, s: Settings): boolean {
+  return (
+    s.theme === p.theme &&
+    s.accent === p.accent &&
+    s.font === p.font &&
+    s.blur === p.blur &&
+    Math.abs(s.opacity - p.opacity) < 0.005 &&
+    s.dock.iconShape === p.iconShape &&
+    s.dock.iconStyle === p.iconStyle
+  );
+}
 
 export const PRESETS: Preset[] = [
   {
