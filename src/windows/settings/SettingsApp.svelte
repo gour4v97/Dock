@@ -29,6 +29,11 @@
     ShortcutKind
   } from '../../lib/stores/settings';
   import { open, confirm } from '@tauri-apps/plugin-dialog';
+  import {
+    enable as enableAutostart,
+    disable as disableAutostart,
+    isEnabled as isAutostartEnabled
+  } from '@tauri-apps/plugin-autostart';
   import { getMonitorOptions, type MonitorOption } from '../../lib/system/monitors';
   import {
     buildAppShortcutInput,
@@ -135,6 +140,31 @@
     }
   }
 
+  // Autostart state
+  let autostart = false;
+  let autostartBusy = false;
+  let autostartError = '';
+
+  async function toggleAutostart(next: boolean) {
+    autostartBusy = true;
+    autostartError = '';
+    try {
+      if (next) await enableAutostart();
+      else await disableAutostart();
+      autostart = await isAutostartEnabled();
+    } catch (error) {
+      autostartError =
+        typeof error === 'string' ? error : 'Could not update startup setting';
+      try {
+        autostart = await isAutostartEnabled();
+      } catch {
+        autostart = !next;
+      }
+    } finally {
+      autostartBusy = false;
+    }
+  }
+
   onMount(() => {
     let unlistenDisplays: (() => void) | undefined;
 
@@ -142,6 +172,11 @@
       await initSettings();
       ready = true;
       await loadDisplays();
+      try {
+        autostart = await isAutostartEnabled();
+      } catch (error) {
+        console.error('Could not check autostart state', error);
+      }
       unlistenDisplays = await listen(DISPLAYS_CHANGED_EVENT, () => {
         void loadDisplays();
       });
@@ -495,6 +530,25 @@
   </section>
 
   <section class="group">
+    <div class="row">
+      <div class="label">
+        <span class="title">Launch on login</span>
+        <span class="sub">Start Dock automatically when you sign in to Windows</span>
+        {#if autostartError}
+          <span class="sub error-note">{autostartError}</span>
+        {/if}
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={autostart}
+          disabled={autostartBusy}
+          on:change={(e) => void toggleAutostart(e.currentTarget.checked)}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
     <div class="row">
       <div class="label">
         <span class="title">Lock position</span>

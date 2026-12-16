@@ -55,7 +55,7 @@ Target look: GlassTab — dark frosted glass bar, brand-coloured tiles, calm clo
 ## Phase D — Windows integration (~2–3 weekends)
 
 - [x] **D1. Multi-monitor + DPI.** Test 1080p + 4K; dock follows chosen monitor; survives monitor unplug.
-- [ ] **D2. Autostart** on login (tauri autostart plugin) with a settings toggle.
+- [x] **D2. Autostart** on login (tauri autostart plugin) with a settings toggle.
 - [ ] **D3. Taskbar auto-hide mode** (safe option: hide Windows taskbar, dock replaces it). No taskbar hooking yet.
 - [ ] **D4. Open apps in the dock:** show running non-pinned apps; click to focus/minimise.
 - [ ] **D5. Appbar mode** (reserve screen space) behind an "experimental" toggle.
