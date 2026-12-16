@@ -31,6 +31,7 @@ export type Shortcut = {
 export type Settings = {
   onboardingCompleted: boolean;
   locked: boolean;
+  alwaysOnTop: boolean;
   opacity: number; // 0.3 - 1.0
   blur: BlurMode;
   theme: 'dark' | 'light';
@@ -80,6 +81,7 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   onboardingCompleted: false,
   locked: false,
+  alwaysOnTop: false,
   opacity: 0.85,
   blur: 'acrylic',
   theme: 'dark',

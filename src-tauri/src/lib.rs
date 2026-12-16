@@ -19,6 +19,7 @@ const DISPLAYS_CHANGED_EVENT: &str = "dock://displays-changed";
 // The dock window is larger than its rounded bar (for hover-magnify overflow),
 // and DWM Acrylic paints the full HWND rectangle, so keep Acrylic off the dock.
 const WIDGET_WINDOWS: [&str; 3] = ["main", "search", "calendar"];
+const ALL_WIDGET_WINDOWS: [&str; 4] = ["main", "dock", "search", "calendar"];
 
 #[derive(Clone, Copy)]
 struct LogicalRect {
@@ -69,6 +70,39 @@ fn apply_vibrancy_all(app: &tauri::AppHandle, theme: &str, blur: &str) {
 #[tauri::command]
 fn set_vibrancy(app: tauri::AppHandle, theme: String, blur: Option<String>) {
     apply_vibrancy_all(&app, &theme, blur.as_deref().unwrap_or("acrylic"));
+}
+
+fn apply_always_on_top_all(app: &tauri::AppHandle, enabled: bool) {
+    for label in ALL_WIDGET_WINDOWS {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window.set_always_on_top(enabled);
+            #[cfg(target_os = "windows")]
+            if !enabled {
+                if let Ok(raw_hwnd) = window.hwnd() {
+                    use windows_sys::Win32::Foundation::HWND;
+                    use windows_sys::Win32::UI::WindowsAndMessaging::{
+                        SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+                    };
+                    unsafe {
+                        SetWindowPos(
+                            raw_hwnd.0 as HWND,
+                            HWND_BOTTOM,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn set_widgets_always_on_top(app: tauri::AppHandle, enabled: bool) {
+    apply_always_on_top_all(&app, enabled);
 }
 
 #[tauri::command]
@@ -418,6 +452,7 @@ pub fn run() {
             taskbar::set_taskbar_auto_hide,
             taskbar::set_dock_appbar,
             set_vibrancy,
+            set_widgets_always_on_top,
             set_dock_hit_rect,
             set_dock_auto_hide,
             open_settings_window,
@@ -447,6 +482,7 @@ pub fn run() {
 
             // Acrylic blur on all widget windows, following the theme.
             apply_vibrancy_all(app.handle(), "dark", "acrylic");
+            apply_always_on_top_all(app.handle(), false);
 
             #[cfg(target_os = "windows")]
             start_dock_click_through_watcher(app.handle().clone());

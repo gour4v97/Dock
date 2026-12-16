@@ -56,6 +56,10 @@
     void invoke('set_vibrancy', { theme: $settings.theme, blur: $settings.blur });
   }
 
+  $: if (ready) {
+    void invoke('set_widgets_always_on_top', { enabled: $settings.alwaysOnTop });
+  }
+
   const accents = ['#6b8bff', '#8a7dff', '#4fd1c5', '#ff8a7d', '#ffd166', '#ffffff'];
 
   const CLOCK_WEIGHTS: { id: ClockWeight; label: string }[] = [
@@ -661,6 +665,21 @@
           type="checkbox"
           checked={$settings.locked}
           on:change={(e) => patchSettings({ locked: e.currentTarget.checked })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="row">
+      <div class="label">
+        <span class="title">Float above other apps</span>
+        <span class="sub">Keep off so the dock and widgets stay on the desktop behind open software</span>
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.alwaysOnTop}
+          on:change={(e) => patchSettings({ alwaysOnTop: e.currentTarget.checked })}
         />
         <span class="track"></span>
       </label>

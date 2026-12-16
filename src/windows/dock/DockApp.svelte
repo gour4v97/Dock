@@ -93,6 +93,10 @@
     void invoke('set_vibrancy', { theme: $settings.theme, blur: $settings.blur });
   }
 
+  $: if (ready) {
+    void invoke('set_widgets_always_on_top', { enabled: $settings.alwaysOnTop });
+  }
+
   $: if (ready && positionKey !== lastPositionKey) {
     lastPositionKey = positionKey;
     void positionDock(
