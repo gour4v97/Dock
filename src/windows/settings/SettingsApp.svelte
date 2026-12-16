@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { invoke } from '@tauri-apps/api/core';
   import {
     settings,
     initSettings,
@@ -16,10 +17,12 @@
     DEFAULT_SETTINGS
   } from '../../lib/stores/settings';
   import type {
+    BlurMode,
     ClockSize,
     ClockWeight,
     IconShape,
     IconStyle,
+    Settings,
     Shortcut,
     ShortcutKind
   } from '../../lib/stores/settings';
@@ -33,9 +36,14 @@
     iconUrlForPickedFile
   } from '../../lib/dock/icons';
   import { applyTheme, FONT_OPTIONS } from '../../lib/theme/theme';
-  import { PRESETS } from '../../lib/theme/presets';
+  import { PRESETS, type Preset } from '../../lib/theme/presets';
+
+  let ready = false;
 
   $: applyTheme($settings);
+  $: if (ready) {
+    void invoke('set_vibrancy', { theme: $settings.theme, blur: $settings.blur });
+  }
 
   const accents = ['#6b8bff', '#8a7dff', '#4fd1c5', '#ff8a7d', '#ffd166', '#ffffff'];
 
@@ -49,6 +57,12 @@
     { id: 'compact', label: 'Compact' },
     { id: 'medium', label: 'Medium' },
     { id: 'large', label: 'Large' }
+  ];
+
+  const BLUR_MODES: { id: BlurMode; label: string }[] = [
+    { id: 'acrylic', label: 'Acrylic' },
+    { id: 'mica', label: 'Mica' },
+    { id: 'none', label: 'Off' }
   ];
 
   const ICON_SHAPES: { id: IconShape; label: string }[] = [
@@ -103,8 +117,35 @@
 
   onMount(async () => {
     await initSettings();
+    ready = true;
     await loadDisplays();
   });
+
+  function applyPreset(p: Preset) {
+    patchSettings({
+      theme: p.theme,
+      accent: p.accent,
+      font: p.font,
+      opacity: p.opacity,
+      blur: p.blur
+    });
+    patchDock({
+      iconShape: p.iconShape,
+      iconStyle: p.iconStyle
+    });
+  }
+
+  function isPresetActive(p: Preset, s: Settings): boolean {
+    return (
+      s.theme === p.theme &&
+      s.accent === p.accent &&
+      s.font === p.font &&
+      s.blur === p.blur &&
+      Math.abs(s.opacity - p.opacity) < 0.005 &&
+      s.dock.iconShape === p.iconShape &&
+      s.dock.iconStyle === p.iconStyle
+    );
+  }
 
   function resetDefaults() {
     patchSettings(DEFAULT_SETTINGS);
@@ -624,18 +665,19 @@
     <div class="row column">
       <div class="label">
         <span class="title">Presets</span>
-        <span class="sub">One click sets theme, accent, font and opacity</span>
+        <span class="sub">One click sets theme, accent, icon style, shape, blur and opacity</span>
       </div>
       <div class="presets">
         {#each PRESETS as p (p.id)}
           <button
             class="preset"
-            class:active={$settings.theme === p.theme && $settings.accent === p.accent && $settings.font === p.font}
+            class:active={isPresetActive(p, $settings)}
             style="--p-accent: {p.accent}; --p-bg: {p.theme === 'dark' ? '#141a26' : '#f3f5fa'}; --p-fg: {p.theme === 'dark' ? '#eef4ff' : '#111827'}"
-            on:click={() => patchSettings({ theme: p.theme, accent: p.accent, font: p.font, opacity: p.opacity })}
+            on:click={() => applyPreset(p)}
           >
             <span class="preset-clock">12:30</span>
             <span class="preset-name">{p.name}</span>
+            <span class="preset-meta">{p.iconStyle} · {p.blur}</span>
           </button>
         {/each}
       </div>
@@ -674,6 +716,24 @@
   </section>
 
   <section class="group">
+    <div class="row column">
+      <div class="label">
+        <span class="title">Window blur</span>
+        <span class="sub">Windows backdrop effect for widgets</span>
+      </div>
+      <div class="seg-group">
+        {#each BLUR_MODES as mode (mode.id)}
+          <button
+            class="seg-btn"
+            class:active={$settings.blur === mode.id}
+            on:click={() => patchSettings({ blur: mode.id })}
+          >
+            {mode.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+
     <div class="row column">
       <div class="label">
         <span class="title">Opacity</span>
@@ -1025,7 +1085,8 @@
   }
   .preset.active { border-color: var(--p-accent); }
   .preset-clock { display: block; font-size: 22px; font-weight: 800; letter-spacing: -0.05em; color: var(--p-accent); }
-  .preset-name { display: block; margin-top: 6px; font-size: 11.5px; opacity: 0.75; }
+  .preset-name { display: block; margin-top: 6px; font-size: 11.5px; font-weight: 600; opacity: 0.9; }
+  .preset-meta { display: block; margin-top: 2px; font-size: 10px; opacity: 0.55; }
 
   .swatches { display: flex; gap: 10px; margin-top: 14px; }
   .swatch {

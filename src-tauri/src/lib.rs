@@ -28,20 +28,31 @@ fn tint_for(theme: &str) -> (u8, u8, u8, u8) {
     if theme == "light" { (245, 247, 250, 140) } else { (18, 24, 35, 120) }
 }
 
-fn apply_vibrancy_all(app: &tauri::AppHandle, theme: &str) {
+fn apply_vibrancy_all(app: &tauri::AppHandle, theme: &str, blur: &str) {
     #[cfg(target_os = "windows")]
     for label in WIDGET_WINDOWS {
         if let Some(window) = app.get_webview_window(label) {
-            let _ = window_vibrancy::apply_acrylic(&window, Some(tint_for(theme)));
+            let _ = window_vibrancy::clear_vibrancy(&window);
+            match blur {
+                "none" => {}
+                "mica" => {
+                    if window_vibrancy::apply_mica(&window, Some(theme == "dark")).is_err() {
+                        let _ = window_vibrancy::apply_acrylic(&window, Some(tint_for(theme)));
+                    }
+                }
+                _ => {
+                    let _ = window_vibrancy::apply_acrylic(&window, Some(tint_for(theme)));
+                }
+            }
         }
     }
     #[cfg(not(target_os = "windows"))]
-    let _ = (app, theme);
+    let _ = (app, theme, blur);
 }
 
 #[tauri::command]
-fn set_vibrancy(app: tauri::AppHandle, theme: String) {
-    apply_vibrancy_all(&app, &theme);
+fn set_vibrancy(app: tauri::AppHandle, theme: String, blur: Option<String>) {
+    apply_vibrancy_all(&app, &theme, blur.as_deref().unwrap_or("acrylic"));
 }
 
 #[tauri::command]
@@ -208,7 +219,7 @@ pub fn run() {
             )?;
 
             // Acrylic blur on all widget windows, following the theme.
-            apply_vibrancy_all(app.handle(), "dark");
+            apply_vibrancy_all(app.handle(), "dark", "acrylic");
 
             #[cfg(target_os = "windows")]
             start_dock_click_through_watcher(app.handle().clone());

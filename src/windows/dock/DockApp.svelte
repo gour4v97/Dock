@@ -70,7 +70,9 @@
   $: iconStyle = $settings.dock.iconStyle;
   $: positionKey = `${shortcuts.length}:${monitorKey}`;
 
-  $: if (ready) void invoke('set_vibrancy', { theme: $settings.theme });
+  $: if (ready) {
+    void invoke('set_vibrancy', { theme: $settings.theme, blur: $settings.blur });
+  }
 
   $: if (ready && positionKey !== lastPositionKey) {
     lastPositionKey = positionKey;

@@ -16,6 +16,7 @@ export type IconShape = 'rounded' | 'squircle' | 'circle' | 'sharp';
 export type IconStyle = 'brand-glow' | 'frosted' | 'neon-ring' | 'mono' | 'classic';
 export type ClockWeight = 'thin' | 'regular' | 'bold';
 export type ClockSize = 'compact' | 'medium' | 'large';
+export type BlurMode = 'acrylic' | 'mica' | 'none';
 
 export type Shortcut = {
   id: string;
@@ -30,6 +31,7 @@ export type Shortcut = {
 export type Settings = {
   locked: boolean;
   opacity: number; // 0.3 - 1.0
+  blur: BlurMode;
   theme: 'dark' | 'light';
   accent: string;
   font: string;
@@ -73,6 +75,7 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   locked: false,
   opacity: 0.85,
+  blur: 'acrylic',
   theme: 'dark',
   accent: '#6b8bff',
   font: 'Inter',
