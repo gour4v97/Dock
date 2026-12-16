@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { getVersion } from '@tauri-apps/api/app';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { DISPLAYS_CHANGED_EVENT } from '../../lib/config/paths';
@@ -34,6 +35,7 @@
     disable as disableAutostart,
     isEnabled as isAutostartEnabled
   } from '@tauri-apps/plugin-autostart';
+  import { check as checkForAppUpdate, type Update } from '@tauri-apps/plugin-updater';
   import { getMonitorOptions, type MonitorOption } from '../../lib/system/monitors';
   import {
     buildAppShortcutInput,
@@ -178,6 +180,64 @@
     }
   }
 
+  // Updater state
+  let appVersion = '';
+  let updateChecking = false;
+  let updateInstalling = false;
+  let updateStatus = '';
+  let availableUpdate: Update | null = null;
+
+  async function checkUpdates() {
+    updateChecking = true;
+    updateStatus = '';
+    if (availableUpdate) {
+      await availableUpdate.close().catch(() => {});
+      availableUpdate = null;
+    }
+    try {
+      const update = await checkForAppUpdate();
+      if (update) {
+        availableUpdate = update;
+        updateStatus = `Update v${update.version} available`;
+      } else {
+        updateStatus = appVersion ? `Up to date (v${appVersion})` : 'Up to date';
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      updateStatus = msg.toLowerCase().includes('pubkey')
+        ? 'Updater signing key is not configured yet'
+        : `Update check failed: ${msg}`;
+    } finally {
+      updateChecking = false;
+    }
+  }
+
+  async function installUpdate() {
+    if (!availableUpdate) return;
+    updateInstalling = true;
+    let downloaded = 0;
+    let total = 0;
+    try {
+      await availableUpdate.downloadAndInstall((event) => {
+        if (event.event === 'Started') {
+          total = event.data.contentLength ?? 0;
+          updateStatus = 'Downloading update…';
+        } else if (event.event === 'Progress') {
+          downloaded += event.data.chunkLength;
+          if (total > 0) {
+            updateStatus = `Downloading… ${Math.min(100, Math.round((downloaded / total) * 100))}%`;
+          }
+        } else if (event.event === 'Finished') {
+          updateStatus = 'Installing update…';
+        }
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      updateStatus = `Update failed: ${msg}`;
+      updateInstalling = false;
+    }
+  }
+
   onMount(() => {
     let unlistenDisplays: (() => void) | undefined;
 
@@ -185,6 +245,11 @@
       await initSettings();
       ready = true;
       await loadDisplays();
+      try {
+        appVersion = await getVersion();
+      } catch (error) {
+        console.error('Could not read app version', error);
+      }
       try {
         autostart = await isAutostartEnabled();
       } catch (error) {
@@ -196,6 +261,7 @@
     })();
 
     return () => {
+      void availableUpdate?.close();
       unlistenDisplays?.();
     };
   });
@@ -1092,6 +1158,34 @@
     </div>
   </section>
 
+  <section class="group">
+    <div class="row">
+      <div class="label">
+        <span class="title">Updates</span>
+        <span class="sub">
+          {updateStatus || (appVersion ? `Current version v${appVersion}` : 'Check GitHub releases for updates')}
+        </span>
+      </div>
+      {#if availableUpdate}
+        <button
+          class="primary update-btn"
+          disabled={updateInstalling}
+          on:click={installUpdate}
+        >
+          {updateInstalling ? 'Installing…' : 'Install update'}
+        </button>
+      {:else}
+        <button
+          class="ghost update-btn"
+          disabled={updateChecking}
+          on:click={checkUpdates}
+        >
+          {updateChecking ? 'Checking…' : 'Check for updates'}
+        </button>
+      {/if}
+    </div>
+  </section>
+
   <footer>
     <button class="ghost" on:click={resetDefaults}>Reset to defaults</button>
   </footer>
@@ -1673,4 +1767,11 @@
     cursor: pointer;
   }
   .ghost:hover { background: var(--control-hover); }
+  .update-btn {
+    width: auto;
+    flex: none;
+    padding: 9px 14px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
 </style>
