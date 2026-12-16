@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { invoke } from '@tauri-apps/api/core';
   import DockItem from './DockItem.svelte';
@@ -13,6 +13,33 @@
 
   let ready = false;
   let lastPositionKey = '';
+  let rootEl: HTMLElement | null = null;
+  let barEl: HTMLElement | null = null;
+
+  function syncHitRect() {
+    if (!barEl) return;
+    const rect = barEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    void invoke('set_dock_hit_rect', {
+      x: rect.left,
+      y: rect.top,
+      width: rect.width,
+      height: rect.height
+    });
+  }
+
+  function trackBar(node: HTMLElement) {
+    barEl = node;
+    const observer = new ResizeObserver(syncHitRect);
+    observer.observe(node);
+    void tick().then(syncHitRect);
+    return {
+      destroy() {
+        observer.disconnect();
+        if (barEl === node) barEl = null;
+      }
+    };
+  }
 
   $: shortcuts = $settings.dock.shortcuts;
   $: enabled = $settings.dock.enabled;
@@ -30,7 +57,7 @@
 
   $: if (ready && positionKey !== lastPositionKey) {
     lastPositionKey = positionKey;
-    void positionDock(shortcuts.length, monitorKey);
+    void positionDock(shortcuts.length, monitorKey).then(syncHitRect);
   }
 
   $: if (ready) {
@@ -76,22 +103,28 @@
     const appWindow = getCurrentWindow();
 
     await positionDock($settings.dock.shortcuts.length, $settings.dock.monitorKey);
+    syncHitRect();
 
-    const unlistenScale = await appWindow.onScaleChanged(() => {
-      void positionDock($settings.dock.shortcuts.length, $settings.dock.monitorKey);
+    const rootObserver = new ResizeObserver(syncHitRect);
+    if (rootEl) rootObserver.observe(rootEl);
+
+    const unlistenScale = await appWindow.onScaleChanged(async () => {
+      await positionDock($settings.dock.shortcuts.length, $settings.dock.monitorKey);
+      syncHitRect();
     });
 
     ready = true;
 
     return () => {
+      rootObserver.disconnect();
       unlistenScale();
     };
   });
 </script>
 
-<main class="dock-root">
+<main class="dock-root" bind:this={rootEl}>
   {#if shortcuts.length}
-    <nav class="bar surface" style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px">
+    <nav class="bar surface" use:trackBar style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px">
       {#each shortcuts as shortcut, i (shortcut.id)}
         <!-- Capture-phase guard suppresses accidental click after mouse drag-drop; keyboard users activate the inner button directly -->
         <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
@@ -114,7 +147,7 @@
       {/each}
     </nav>
   {:else}
-    <nav class="bar empty surface">Add apps from settings</nav>
+    <nav class="bar empty surface" use:trackBar>Add apps from settings</nav>
   {/if}
 </main>
 

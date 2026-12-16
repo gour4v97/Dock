@@ -26,7 +26,7 @@ Target look: GlassTab — dark frosted glass bar, brand-coloured tiles, calm clo
   - Test on a bright wallpaper. If it's a rectangle: shrink the dock window to the bar's exact size (resize in `positionDock`, keep magnify overflow inside via padding trick or scale from inside), or drop Acrylic on the dock and use a CSS gradient surface.
   - Done when: no visible rectangle outside the rounded bar.
   - Commit: `fix(dock): blur matches rounded bar`
-- [ ] **A2. Click-through.** Transparent area above the bar must not block clicks on apps behind it.
+- [x] **A2. Click-through.** Transparent area above the bar must not block clicks on apps behind it.
   - Done when: you can click a window behind the empty dock-window area.
   - Commit: `fix(dock): transparent area click-through`
 - [ ] **A3. Real icons end to end.** `icons.rs` already has 3 commands. Wire them so `.exe`/`.lnk` shortcuts show their real icon; URL shortcuts use cached favicons; letter tile only as last fallback.
