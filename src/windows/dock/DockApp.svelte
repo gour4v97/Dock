@@ -2,12 +2,30 @@
   import { onMount, tick } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { invoke } from '@tauri-apps/api/core';
+  import { open } from '@tauri-apps/plugin-dialog';
   import DockItem from './DockItem.svelte';
-  import { settings, initSettings, updateShortcut, reorderShortcuts } from '../../lib/stores/settings';
+  import {
+    settings,
+    initSettings,
+    addShortcut,
+    updateShortcut,
+    reorderShortcuts
+  } from '../../lib/stores/settings';
   import { positionDock } from '../../lib/dock/launch';
-  import { cacheFavicon, extractAppIcon, extractDominantColor } from '../../lib/dock/icons';
+  import {
+    buildAppShortcutInput,
+    cacheFavicon,
+    extractAppIcon,
+    extractDominantColor
+  } from '../../lib/dock/icons';
   import { applyTheme } from '../../lib/theme/theme';
-  import { DOCK_GAP, DOCK_PADDING } from '../../lib/config/paths';
+  import {
+    DOCK_GAP,
+    DOCK_ITEM_SIZE,
+    DOCK_PADDING,
+    DOCK_UTIL_GAP,
+    DOCK_UTIL_SIZE
+  } from '../../lib/config/paths';
 
   $: applyTheme($settings);
 
@@ -137,6 +155,20 @@
     }
   }
 
+  function openSettingsWindow() {
+    void invoke('open_settings_window');
+  }
+
+  async function addAppFromDock() {
+    const picked = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: 'Programs', extensions: ['exe', 'lnk', 'bat', 'cmd'] }]
+    });
+    if (typeof picked !== 'string') return;
+    addShortcut(await buildAppShortcutInput(picked));
+  }
+
   onMount(async () => {
     await initSettings();
     void hydrateMissingIcons($settings.dock.shortcuts);
@@ -164,14 +196,14 @@
 </script>
 
 <main class="dock-root" bind:this={rootEl}>
-  {#if shortcuts.length}
-    <nav
-      class="bar surface"
-      data-icon-shape={iconShape}
-      data-icon-style={iconStyle}
-      use:trackBar
-      style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px"
-    >
+  <nav
+    class="bar surface"
+    data-icon-shape={iconShape}
+    data-icon-style={iconStyle}
+    use:trackBar
+    style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px"
+  >
+    {#if shortcuts.length}
       {#each shortcuts as shortcut, i (shortcut.id)}
         <!-- Capture-phase guard suppresses accidental click after mouse drag-drop; keyboard users activate the inner button directly -->
         <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
@@ -192,10 +224,40 @@
           <DockItem {shortcut} {magnify} />
         </div>
       {/each}
-    </nav>
-  {:else}
-    <nav class="bar empty surface" use:trackBar>Add apps from settings</nav>
-  {/if}
+    {:else}
+      <span class="empty-label">Add apps</span>
+    {/if}
+
+    <span class="divider" aria-hidden="true"></span>
+
+    <div
+      class="utility-group"
+      style="gap: {DOCK_UTIL_GAP}px; --tile-size: {DOCK_ITEM_SIZE}px; --util-size: {DOCK_UTIL_SIZE}px"
+    >
+      <button
+        class="util-btn"
+        title="Settings"
+        aria-label="Open dock settings"
+        on:click={openSettingsWindow}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3.2" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+        </svg>
+      </button>
+
+      <button
+        class="util-btn"
+        title="Add app"
+        aria-label="Add app to dock"
+        on:click={addAppFromDock}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      </button>
+    </div>
+  </nav>
 </main>
 
 <style>
@@ -222,11 +284,58 @@
     box-shadow: 0 3px 12px rgba(15, 23, 42, 0.16), inset 0 1px 0 var(--surface-highlight);
   }
 
-  .bar.empty {
-    padding: 16px 22px;
+  .empty-label {
+    align-self: center;
+    padding: 0 8px;
     color: var(--text-muted);
     font-size: 13px;
     font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .divider {
+    width: 1px;
+    height: 32px;
+    align-self: center;
+    background: var(--surface-border);
+    flex: none;
+  }
+
+  .utility-group {
+    display: flex;
+    align-items: center;
+    height: var(--tile-size);
+    flex: none;
+  }
+
+  .util-btn {
+    width: var(--util-size);
+    height: var(--util-size);
+    padding: 0;
+    border: 1px solid var(--surface-border);
+    border-radius: calc(var(--icon-radius, 16px) * 0.72);
+    background: var(--control);
+    color: var(--text-muted);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: background 0.14s, color 0.14s, transform 0.14s, border-color 0.14s;
+  }
+
+  .util-btn:hover {
+    background: var(--control-hover);
+    color: var(--text);
+    transform: translateY(-2px);
+  }
+
+  .util-btn svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .slot { border-radius: var(--icon-radius, 16px); transition: opacity 0.12s, box-shadow 0.12s; }

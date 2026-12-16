@@ -154,6 +154,11 @@ fn open_settings(app: &tauri::AppHandle) {
         .build();
 }
 
+#[tauri::command]
+fn open_settings_window(app: tauri::AppHandle) {
+    open_settings(&app);
+}
+
 fn toggle_dock(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("dock") {
         if window.is_visible().unwrap_or(false) {
@@ -176,7 +181,8 @@ pub fn run() {
             icons::read_file_data_url,
             icons::fetch_favicon_data_url,
             set_vibrancy,
-            set_dock_hit_rect
+            set_dock_hit_rect,
+            open_settings_window
         ])
         .setup(|app| {
             let settings_item =

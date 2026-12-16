@@ -24,6 +24,7 @@
   import { open, confirm } from '@tauri-apps/plugin-dialog';
   import { getMonitorOptions, type MonitorOption } from '../../lib/system/monitors';
   import {
+    buildAppShortcutInput,
     cacheFavicon,
     extractAppIcon,
     extractDominantColor,
@@ -130,29 +131,7 @@
     });
 
     if (typeof picked !== 'string') return;
-
-    const name =
-      picked
-        .split(/[\\/]/)
-        .pop()
-        ?.replace(/\.(exe|lnk|bat|cmd)$/i, '') ?? 'App';
-
-    let iconUrl: string | undefined;
-
-    try {
-      iconUrl = await iconUrlForPickedFile(picked);
-    } catch (error) {
-      console.error('Could not extract app icon', error);
-    }
-
-    const brandColor = iconUrl ? await extractDominantColor(iconUrl) : undefined;
-    addShortcut({
-      label: name,
-      kind: 'app',
-      target: picked,
-      iconUrl,
-      brandColor
-    });
+    addShortcut(await buildAppShortcutInput(picked));
   }
 
   function openEdit(s: Shortcut) {

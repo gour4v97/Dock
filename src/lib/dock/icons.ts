@@ -49,6 +49,23 @@ export async function extractAppIcon(target: string): Promise<string | undefined
   }
 }
 
+export async function buildAppShortcutInput(target: string) {
+  const label =
+    target
+      .split(/[\\/]/)
+      .pop()
+      ?.replace(/\.(exe|lnk|bat|cmd)$/i, '') || 'App';
+  const iconUrl = await extractAppIcon(target);
+  const brandColor = iconUrl ? await extractDominantColor(iconUrl) : undefined;
+  return {
+    label,
+    kind: 'app' as const,
+    target,
+    iconUrl,
+    brandColor
+  };
+}
+
 function toHexByte(n: number): string {
   return Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
 }

@@ -9,6 +9,9 @@ import {
   DOCK_ITEM_SIZE,
   DOCK_GAP,
   DOCK_PADDING,
+  DOCK_UTIL_SIZE,
+  DOCK_UTIL_GAP,
+  DOCK_DIVIDER_WIDTH,
   DOCK_HEIGHT,
   DOCK_BOTTOM_MARGIN
 } from '../config/paths';
@@ -38,13 +41,18 @@ export async function positionDock(count: number, monitorKey = 'primary') {
 
   const scale = monitor.scaleFactor || 1;
 
-  const barWidthLogical =
-    count * DOCK_ITEM_SIZE +
-    Math.max(0, count - 1) * DOCK_GAP +
-    DOCK_PADDING * 2;
+  const utilitySectionWidth =
+    DOCK_GAP + DOCK_DIVIDER_WIDTH + DOCK_GAP + DOCK_UTIL_SIZE * 2 + DOCK_UTIL_GAP;
+
+  const shortcutsWidth =
+    count > 0
+      ? count * DOCK_ITEM_SIZE + Math.max(0, count - 1) * DOCK_GAP
+      : 140; // space for empty-state label
+
+  const barWidthLogical = shortcutsWidth + utilitySectionWidth + DOCK_PADDING * 2;
 
   // Extra horizontal space prevents hover magnification from clipping.
-  const windowWidthLogical = Math.max(barWidthLogical + 48, 180);
+  const windowWidthLogical = Math.max(barWidthLogical + 48, 220);
   const windowHeightLogical = DOCK_HEIGHT;
 
   const windowWidthPhysical = Math.round(windowWidthLogical * scale);

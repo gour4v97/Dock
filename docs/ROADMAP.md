@@ -38,7 +38,7 @@ Target look: GlassTab — dark frosted glass bar, brand-coloured tiles, calm clo
 - [x] **B1. Icon shapes.** Setting `iconShape`: rounded / squircle / circle / sharp via a `data-icon-shape` attribute and CSS radius variable.
 - [x] **B2. Icon styles.** Setting `iconStyle`: brand-glow / frosted / neon-ring / mono / classic via `data-icon-style`. Brand colour comes from the icon's dominant colour (extract once, cache).
 - [x] **B3. Settings UI** for B1 + B2 with live preview in the dock.
-- [ ] **B4. Utility buttons.** A divider, then Settings (gear) and + (add) buttons inside the bar.
+- [x] **B4. Utility buttons.** A divider, then Settings (gear) and + (add) buttons inside the bar.
 - [ ] **B5. Custom label bubble** replacing the native `title` tooltip (dark glass pill above the tile).
 - [ ] **B6. Wave magnification.** Neighbouring tiles scale too (distance-based), smooth spring, still anchored to the bottom.
 - [ ] **B7. Running-app indicator.** Dot under tiles whose app is running (Rust: enumerate windows/processes, emit event every ~2s, no busy polling).
