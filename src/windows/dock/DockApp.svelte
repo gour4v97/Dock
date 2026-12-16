@@ -45,15 +45,10 @@
   $: enabled = $settings.dock.enabled;
   $: magnify = $settings.dock.magnify;
   $: monitorKey = $settings.dock.monitorKey;
+  $: iconShape = $settings.dock.iconShape;
   $: positionKey = `${shortcuts.length}:${monitorKey}`;
 
   $: if (ready) void invoke('set_vibrancy', { theme: $settings.theme });
-
-  $: shortcuts = $settings.dock.shortcuts;
-  $: enabled = $settings.dock.enabled;
-  $: magnify = $settings.dock.magnify;
-  $: monitorKey = $settings.dock.monitorKey;
-  $: positionKey = `${shortcuts.length}:${monitorKey}`;
 
   $: if (ready && positionKey !== lastPositionKey) {
     lastPositionKey = positionKey;
@@ -149,7 +144,12 @@
 
 <main class="dock-root" bind:this={rootEl}>
   {#if shortcuts.length}
-    <nav class="bar surface" use:trackBar style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px">
+    <nav
+      class="bar surface"
+      data-icon-shape={iconShape}
+      use:trackBar
+      style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px"
+    >
       {#each shortcuts as shortcut, i (shortcut.id)}
         <!-- Capture-phase guard suppresses accidental click after mouse drag-drop; keyboard users activate the inner button directly -->
         <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
@@ -207,7 +207,7 @@
     font-weight: 500;
   }
 
-  .slot { border-radius: 18px; transition: opacity 0.12s, box-shadow 0.12s; }
+  .slot { border-radius: var(--icon-radius, 16px); transition: opacity 0.12s, box-shadow 0.12s; }
   .slot.dragging { opacity: 0.35; }
   .slot.over { box-shadow: 0 0 0 2px var(--accent); }
 </style>

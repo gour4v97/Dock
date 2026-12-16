@@ -12,6 +12,7 @@ import { DEFAULT_SHORTCUTS } from '../dock/defaults';
 import { faviconUrlFor } from '../dock/icons';
 
 export type ShortcutKind = 'url' | 'app';
+export type IconShape = 'rounded' | 'squircle' | 'circle' | 'sharp';
 
 export type Shortcut = {
   id: string;
@@ -38,6 +39,7 @@ export type Settings = {
     enabled: boolean;
     magnify: boolean;
     monitorKey: string;
+    iconShape: IconShape;
     shortcuts: Shortcut[];
   };
   search: {
@@ -75,6 +77,7 @@ export const DEFAULT_SETTINGS: Settings = {
     enabled: true,
     magnify: true,
     monitorKey: 'primary',
+    iconShape: 'rounded',
     shortcuts: DEFAULT_SHORTCUTS
   },
   search: {

@@ -38,7 +38,7 @@
     width: var(--size);
     height: var(--size);
     border: 0;
-    border-radius: 16px;
+    border-radius: var(--icon-radius, 16px);
     background: var(--bg);
     color: #fff;
     cursor: pointer;

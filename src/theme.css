@@ -28,3 +28,9 @@ button, input, select {
   opacity: var(--opacity, 1);
   user-select: none;
 }
+
+/* Dock icon shapes */
+[data-icon-shape='rounded'] { --icon-radius: 16px; }
+[data-icon-shape='squircle'] { --icon-radius: 21px; }
+[data-icon-shape='circle'] { --icon-radius: 999px; }
+[data-icon-shape='sharp'] { --icon-radius: 4px; }
