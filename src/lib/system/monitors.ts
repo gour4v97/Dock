@@ -1,6 +1,9 @@
 import {
   availableMonitors,
   primaryMonitor,
+  PhysicalPosition,
+  PhysicalSize,
+  type getCurrentWindow,
   type Monitor
 } from '@tauri-apps/api/window';
 
@@ -125,4 +128,21 @@ export function getDefaultCalendarPosition(
     x: monitor.position.x + monitor.size.width - width - margin,
     y: monitor.position.y + margin
   };
+}
+
+/**
+ * Move first so Windows switches the HWND into the target monitor's DPI context,
+ * apply the exact physical size, then re-apply position so WM_DPICHANGED
+ * doesn't shift the window.
+ */
+export async function placeWindowPhysical(
+  appWindow: ReturnType<typeof getCurrentWindow>,
+  x: number,
+  y: number,
+  width: number,
+  height: number
+) {
+  await appWindow.setPosition(new PhysicalPosition(x, y));
+  await appWindow.setSize(new PhysicalSize(width, height));
+  await appWindow.setPosition(new PhysicalPosition(x, y));
 }

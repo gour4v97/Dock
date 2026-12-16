@@ -7,6 +7,7 @@
   export let magnify = true;
   export let scale = 1;
   export let running = false;
+  export let onActivate: (() => void) | undefined = undefined;
 
   let imgFailed = false;
   let lastIconUrl: string | undefined;
@@ -25,7 +26,7 @@
     class:magnify
     style="--size: {DOCK_ITEM_SIZE}px; --bg: {shortcut.color}; --brand: {shortcut.brandColor ?? shortcut.color}"
     aria-label={shortcut.label}
-    on:click={() => launchShortcut(shortcut)}
+    on:click={() => (onActivate ? onActivate() : launchShortcut(shortcut))}
   >
     {#if shortcut.iconUrl && !imgFailed}
       <img src={shortcut.iconUrl} alt={shortcut.label} on:error={() => (imgFailed = true)} />

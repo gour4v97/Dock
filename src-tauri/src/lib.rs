@@ -1,5 +1,6 @@
 mod icons;
 mod running;
+mod taskbar;
 mod wallpaper;
 
 use std::sync::{
@@ -13,6 +14,7 @@ use tauri::{
 };
 
 const DOCK_AUTO_HIDE_EVENT: &str = "dock://auto-hide";
+const DISPLAYS_CHANGED_EVENT: &str = "dock://displays-changed";
 
 // The dock window is larger than its rounded bar (for hover-magnify overflow),
 // and DWM Acrylic paints the full HWND rectangle, so keep Acrylic off the dock.
@@ -164,22 +166,56 @@ fn has_maximized_window_on_monitor(dock_window: &tauri::WebviewWindow) -> bool {
 }
 
 #[cfg(target_os = "windows")]
+fn display_topology_signature() -> (i32, i32, i32, i32, i32) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, SM_CMONITORS, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+        SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    };
+    unsafe {
+        (
+            GetSystemMetrics(SM_CMONITORS),
+            GetSystemMetrics(SM_XVIRTUALSCREEN),
+            GetSystemMetrics(SM_YVIRTUALSCREEN),
+            GetSystemMetrics(SM_CXVIRTUALSCREEN),
+            GetSystemMetrics(SM_CYVIRTUALSCREEN),
+        )
+    }
+}
+
+#[cfg(target_os = "windows")]
 fn start_dock_click_through_watcher(app: tauri::AppHandle) {
     use std::time::{Duration, Instant};
-    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::Foundation::{HWND, POINT};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
-    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow};
 
     std::thread::spawn(move || {
         let mut ignoring: Option<bool> = None;
         let mut last_auto_hidden: Option<bool> = None;
         let mut has_maximized = false;
         let mut last_max_check = Instant::now() - Duration::from_secs(1);
+        let mut last_topology = display_topology_signature();
+        let mut last_topology_check = Instant::now();
 
         loop {
+            if last_topology_check.elapsed() >= Duration::from_millis(500) {
+                let current_topology = display_topology_signature();
+                if current_topology != last_topology {
+                    last_topology = current_topology;
+                    let _ = app.emit(DISPLAYS_CHANGED_EVENT, ());
+                }
+                last_topology_check = Instant::now();
+            }
+
             let Some(window) = app.get_webview_window("dock") else {
                 break;
             };
+
+            let dock_hwnd = window.hwnd().ok().map(|h| h.0 as HWND);
+            let fg = unsafe { GetForegroundWindow() };
+            if !fg.is_null() && Some(fg) != dock_hwnd {
+                running::record_external_foreground(fg as isize);
+            }
 
             if !window.is_visible().unwrap_or(false) {
                 std::thread::sleep(Duration::from_millis(150));
@@ -233,7 +269,12 @@ fn start_dock_click_through_watcher(app: tauri::AppHandle) {
             let inside_bar = pt.x >= left && pt.x < right && pt.y >= top && pt.y < bottom;
             let lbutton_down = unsafe { (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) != 0 };
 
-            let auto_hide_enabled = app.state::<DockAutoHide>().0.load(Ordering::Relaxed);
+            let appbar_active = app
+                .try_state::<taskbar::AppBarState>()
+                .map(|s| s.is_active())
+                .unwrap_or(false);
+            let auto_hide_enabled =
+                !appbar_active && app.state::<DockAutoHide>().0.load(Ordering::Relaxed);
             if auto_hide_enabled {
                 if last_max_check.elapsed() >= Duration::from_millis(300) {
                     has_maximized = has_maximized_window_on_monitor(&window);
@@ -308,16 +349,22 @@ pub fn run() {
     tauri::Builder::default()
         .manage(DockHitBounds::default())
         .manage(DockAutoHide::default())
+        .manage(taskbar::TaskbarState::default())
+        .manage(taskbar::AppBarState::default())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             icons::extract_icon_data_url,
             icons::read_file_data_url,
             icons::fetch_favicon_data_url,
             running::get_running_apps,
             running::resolve_shortcut_exe_hints,
+            running::toggle_window_focus,
             wallpaper::sample_wallpaper_accent,
+            taskbar::set_taskbar_auto_hide,
+            taskbar::set_dock_appbar,
             set_vibrancy,
             set_dock_hit_rect,
             set_dock_auto_hide,
@@ -385,6 +432,12 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running dock");
+        .build(tauri::generate_context!())
+        .expect("error while building dock")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                taskbar::remove_appbar_if_registered(app_handle);
+                taskbar::restore_taskbar_if_modified(app_handle);
+            }
+        });
 }

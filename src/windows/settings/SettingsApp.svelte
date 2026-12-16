@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
+  import { DISPLAYS_CHANGED_EVENT } from '../../lib/config/paths';
   import {
     settings,
     initSettings,
@@ -27,6 +29,11 @@
     ShortcutKind
   } from '../../lib/stores/settings';
   import { open, confirm } from '@tauri-apps/plugin-dialog';
+  import {
+    enable as enableAutostart,
+    disable as disableAutostart,
+    isEnabled as isAutostartEnabled
+  } from '@tauri-apps/plugin-autostart';
   import { getMonitorOptions, type MonitorOption } from '../../lib/system/monitors';
   import {
     buildAppShortcutInput,
@@ -133,10 +140,64 @@
     }
   }
 
-  onMount(async () => {
-    await initSettings();
-    ready = true;
-    await loadDisplays();
+  // Autostart state
+  let autostart = false;
+  let autostartBusy = false;
+  let autostartError = '';
+  let taskbarError = '';
+
+  async function toggleTaskbarAutoHide(next: boolean) {
+    taskbarError = '';
+    patchDock({ autoHideTaskbar: next });
+    try {
+      await invoke('set_taskbar_auto_hide', { enabled: next });
+    } catch (error) {
+      taskbarError =
+        typeof error === 'string' ? error : 'Could not update Windows taskbar setting';
+      patchDock({ autoHideTaskbar: !next });
+    }
+  }
+
+  async function toggleAutostart(next: boolean) {
+    autostartBusy = true;
+    autostartError = '';
+    try {
+      if (next) await enableAutostart();
+      else await disableAutostart();
+      autostart = await isAutostartEnabled();
+    } catch (error) {
+      autostartError =
+        typeof error === 'string' ? error : 'Could not update startup setting';
+      try {
+        autostart = await isAutostartEnabled();
+      } catch {
+        autostart = !next;
+      }
+    } finally {
+      autostartBusy = false;
+    }
+  }
+
+  onMount(() => {
+    let unlistenDisplays: (() => void) | undefined;
+
+    (async () => {
+      await initSettings();
+      ready = true;
+      await loadDisplays();
+      try {
+        autostart = await isAutostartEnabled();
+      } catch (error) {
+        console.error('Could not check autostart state', error);
+      }
+      unlistenDisplays = await listen(DISPLAYS_CHANGED_EVENT, () => {
+        void loadDisplays();
+      });
+    })();
+
+    return () => {
+      unlistenDisplays?.();
+    };
   });
 
   function applyPreset(p: Preset) {
@@ -484,6 +545,25 @@
   <section class="group">
     <div class="row">
       <div class="label">
+        <span class="title">Launch on login</span>
+        <span class="sub">Start Dock automatically when you sign in to Windows</span>
+        {#if autostartError}
+          <span class="sub error-note">{autostartError}</span>
+        {/if}
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={autostart}
+          disabled={autostartBusy}
+          on:change={(e) => void toggleAutostart(e.currentTarget.checked)}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="row">
+      <div class="label">
         <span class="title">Lock position</span>
         <span class="sub">Stop the clock from being dragged</span>
       </div>
@@ -579,6 +659,11 @@
         {#each monitorOptions as option}
           <option value={option.key}>{option.label}</option>
         {/each}
+        {#if !monitorOptions.some((o) => o.key === $settings.clock.monitorKey)}
+          <option value={$settings.clock.monitorKey}>
+            {$settings.clock.monitorKey} (disconnected — using primary)
+          </option>
+        {/if}
       </select>
     </div>
 
@@ -596,6 +681,11 @@
         {#each monitorOptions as option}
           <option value={option.key}>{option.label}</option>
         {/each}
+        {#if !monitorOptions.some((o) => o.key === $settings.dock.monitorKey)}
+          <option value={$settings.dock.monitorKey}>
+            {$settings.dock.monitorKey} (disconnected — using primary)
+          </option>
+        {/if}
       </select>
     </div>
 
@@ -618,6 +708,11 @@
         {#each monitorOptions as option}
           <option value={option.key}>{option.label}</option>
         {/each}
+        {#if !monitorOptions.some((o) => o.key === $settings.search.monitorKey)}
+          <option value={$settings.search.monitorKey}>
+            {$settings.search.monitorKey} (disconnected — using primary)
+          </option>
+        {/if}
       </select>
     </div>
 
@@ -671,6 +766,11 @@
         {#each monitorOptions as option}
           <option value={option.key}>{option.label}</option>
         {/each}
+        {#if !monitorOptions.some((o) => o.key === $settings.calendar.monitorKey)}
+          <option value={$settings.calendar.monitorKey}>
+            {$settings.calendar.monitorKey} (disconnected — using primary)
+          </option>
+        {/if}
       </select>
     </div>
 
@@ -848,6 +948,57 @@
           type="checkbox"
           checked={$settings.dock.autoHide}
           on:change={(e) => patchDock({ autoHide: e.currentTarget.checked })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="row">
+      <div class="label">
+        <span class="title">Auto-hide Windows taskbar</span>
+        <span class="sub">Let the dock replace the taskbar cleanly (restored on Quit)</span>
+        {#if taskbarError}
+          <span class="sub error-note">{taskbarError}</span>
+        {/if}
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.dock.autoHideTaskbar}
+          on:change={(e) => void toggleTaskbarAutoHide(e.currentTarget.checked)}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="row">
+      <div class="label">
+        <span class="title">Show open apps</span>
+        <span class="sub">Display running non-pinned apps in the dock</span>
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.dock.showOpenApps}
+          on:change={(e) => patchDock({ showOpenApps: e.currentTarget.checked })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="row">
+      <div class="label">
+        <span class="title">
+          Appbar mode
+          <span class="exp-badge">Experimental</span>
+        </span>
+        <span class="sub">Reserve bottom screen space so maximised windows stop above the dock</span>
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.dock.appBarMode}
+          on:change={(e) => patchDock({ appBarMode: e.currentTarget.checked })}
         />
         <span class="track"></span>
       </label>
@@ -1059,6 +1210,19 @@
   .row.column { flex-direction: column; align-items: stretch; }
 
   .title { display: block; font-size: 14.5px; font-weight: 600; }
+  .exp-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    vertical-align: middle;
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    color: var(--accent);
+  }
   .sub { display: block; margin-top: 3px; color: var(--text-faint); font-size: 12.5px; }
 
   .switch { position: relative; width: 46px; height: 28px; flex: none; }

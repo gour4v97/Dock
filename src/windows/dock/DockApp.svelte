@@ -22,13 +22,15 @@
   } from '../../lib/dock/icons';
   import { applyTheme } from '../../lib/theme/theme';
   import {
+    DOCK_DIVIDER_WIDTH,
     DOCK_GAP,
     DOCK_ITEM_SIZE,
     DOCK_PADDING,
     DOCK_UTIL_GAP,
     DOCK_UTIL_SIZE,
     RUNNING_APPS_EVENT,
-    DOCK_AUTO_HIDE_EVENT
+    DOCK_AUTO_HIDE_EVENT,
+    DISPLAYS_CHANGED_EVENT
   } from '../../lib/config/paths';
 
   $: applyTheme($settings);
@@ -67,10 +69,14 @@
   $: enabled = $settings.dock.enabled;
   $: magnify = $settings.dock.magnify;
   $: autoHide = $settings.dock.autoHide;
+  $: autoHideTaskbar = $settings.dock.autoHideTaskbar;
+  $: showOpenApps = $settings.dock.showOpenApps;
+  $: appBarMode = $settings.dock.appBarMode;
+  $: activeAppBar = enabled && appBarMode;
   $: monitorKey = $settings.dock.monitorKey;
   $: iconShape = $settings.dock.iconShape;
   $: iconStyle = $settings.dock.iconStyle;
-  $: positionKey = `${shortcuts.length}:${monitorKey}`;
+  $: positionKey = `${shortcuts.length}:${openApps.length}:${monitorKey}:${activeAppBar}`;
 
   let autoHidden = false;
 
@@ -80,12 +86,21 @@
   }
 
   $: if (ready) {
+    void invoke('set_taskbar_auto_hide', { enabled: autoHideTaskbar });
+  }
+
+  $: if (ready) {
     void invoke('set_vibrancy', { theme: $settings.theme, blur: $settings.blur });
   }
 
   $: if (ready && positionKey !== lastPositionKey) {
     lastPositionKey = positionKey;
-    void positionDock(shortcuts.length, monitorKey).then(syncHitRect);
+    void positionDock(
+      shortcuts.length,
+      monitorKey,
+      openApps.length,
+      activeAppBar
+    ).then(syncHitRect);
   }
 
   $: if (ready) {
@@ -172,7 +187,7 @@
     targetScales = Array.from({ length: count }, () => 1);
   }
 
-  $: syncScaleArrays(shortcuts.length);
+  $: syncScaleArrays(shortcuts.length + openApps.length);
   $: if (!magnify && pointerX !== null) {
     pointerX = null;
     updateWaveTargets();
@@ -222,13 +237,16 @@
   }
 
   function updateWaveTargets() {
-    const count = shortcuts.length;
+    const total = shortcuts.length + openApps.length;
     if (!magnify || dragIndex !== null || pointerX === null) {
-      targetScales = Array.from({ length: count }, () => 1);
+      targetScales = Array.from({ length: total }, () => 1);
     } else {
       const step = DOCK_ITEM_SIZE + DOCK_GAP;
-      targetScales = Array.from({ length: count }, (_, i) => {
-        const center = i * step + DOCK_ITEM_SIZE / 2;
+      const openDividerOffset =
+        shortcuts.length > 0 && openApps.length > 0 ? DOCK_DIVIDER_WIDTH + DOCK_GAP : 0;
+      targetScales = Array.from({ length: total }, (_, idx) => {
+        const extra = idx >= shortcuts.length ? openDividerOffset : 0;
+        const center = idx * step + extra + DOCK_ITEM_SIZE / 2;
         const dist = Math.abs(pointerX! - center);
         if (dist >= WAVE_RADIUS) return 1;
         const falloff = 0.5 * (1 + Math.cos((Math.PI * dist) / WAVE_RADIUS));
@@ -267,19 +285,106 @@
     }
   }
 
+  const MAX_OPEN_APPS = 8;
+
+  type RunningAppEntry = {
+    hwnd: number;
+    title: string;
+    exePath: string;
+    exeName: string;
+  };
+
   type RunningAppsSnapshot = {
     exePaths: string[];
     exeNames: string[];
+    apps: RunningAppEntry[];
   };
 
   let runningExePaths = new Set<string>();
   let runningExeNames = new Set<string>();
+  let runningApps: RunningAppEntry[] = [];
   let lnkHintsCache: Record<string, string[]> = {};
   const pendingLnkPaths = new Set<string>();
+  let openAppMeta: Record<string, { iconUrl?: string; brandColor?: string }> = {};
+  const pendingOpenAppIcons = new Set<string>();
 
   function applyRunningSnapshot(snapshot: RunningAppsSnapshot) {
     runningExePaths = new Set(snapshot.exePaths);
     runningExeNames = new Set(snapshot.exeNames);
+    runningApps = snapshot.apps ?? [];
+  }
+
+  function isAppPinned(
+    entry: RunningAppEntry,
+    pinned: Shortcut[],
+    lnkHints: Record<string, string[]>
+  ): boolean {
+    for (const s of pinned) {
+      if (s.kind !== 'app') continue;
+      const clean = s.target.trim().replace(/^"|"$/g, '').replace(/\//g, '\\').toLowerCase();
+      if (!clean) continue;
+      if (clean === entry.exePath || stemOf(clean) === entry.exeName) {
+        return true;
+      }
+      if (clean.endsWith('.lnk')) {
+        const hints = lnkHints[s.target] ?? [];
+        if (hints.includes(entry.exePath) || hints.includes(entry.exeName)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  $: openApps = showOpenApps
+    ? runningApps
+        .filter((entry) => !isAppPinned(entry, shortcuts, lnkHintsCache))
+        .slice(0, MAX_OPEN_APPS)
+    : [];
+
+  async function hydrateOpenAppIcons(entries: RunningAppEntry[]) {
+    for (const entry of entries) {
+      if (entry.exePath in openAppMeta || pendingOpenAppIcons.has(entry.exePath)) {
+        continue;
+      }
+      pendingOpenAppIcons.add(entry.exePath);
+      try {
+        const iconUrl = await extractAppIcon(entry.exePath);
+        const brandColor = iconUrl ? await extractDominantColor(iconUrl) : undefined;
+        openAppMeta = {
+          ...openAppMeta,
+          [entry.exePath]: { iconUrl, brandColor }
+        };
+      } finally {
+        pendingOpenAppIcons.delete(entry.exePath);
+      }
+    }
+  }
+
+  $: if (ready && openApps.length) {
+    void hydrateOpenAppIcons(openApps);
+  }
+
+  function toOpenShortcut(
+    entry: RunningAppEntry,
+    metaMap: Record<string, { iconUrl?: string; brandColor?: string }>
+  ): Shortcut {
+    const meta = metaMap[entry.exePath];
+    return {
+      id: `open:${entry.exePath}`,
+      label: entry.title || entry.exeName,
+      kind: 'app',
+      target: entry.exePath,
+      color: '#475569',
+      iconUrl: meta?.iconUrl,
+      brandColor: meta?.brandColor
+    };
+  }
+
+  function focusOrMinimizeWindow(hwnd: number) {
+    void invoke('toggle_window_focus', { hwnd }).catch((error) =>
+      console.error('Could not toggle window focus', error)
+    );
   }
 
   function stemOf(path: string): string {
@@ -374,20 +479,40 @@
       if (autoHidden) clearWaveHover();
     });
 
+    const unlistenDisplays = await listen(DISPLAYS_CHANGED_EVENT, () => {
+      void positionDock(
+        $settings.dock.shortcuts.length,
+        $settings.dock.monitorKey,
+        openApps.length,
+        $settings.dock.enabled && $settings.dock.appBarMode
+      ).then(syncHitRect);
+    });
+
     void invoke<RunningAppsSnapshot>('get_running_apps')
       .then(applyRunningSnapshot)
       .catch((error) => console.error('Could not query running apps', error));
 
     const appWindow = getCurrentWindow();
 
-    await positionDock($settings.dock.shortcuts.length, $settings.dock.monitorKey);
+    await positionDock(
+      $settings.dock.shortcuts.length,
+      $settings.dock.monitorKey,
+      openApps.length,
+      $settings.dock.enabled && $settings.dock.appBarMode
+    );
+    lastPositionKey = `${$settings.dock.shortcuts.length}:${openApps.length}:${$settings.dock.monitorKey}:${$settings.dock.enabled && $settings.dock.appBarMode}`;
     syncHitRect();
 
     const rootObserver = new ResizeObserver(syncHitRect);
     if (rootEl) rootObserver.observe(rootEl);
 
     const unlistenScale = await appWindow.onScaleChanged(async () => {
-      await positionDock($settings.dock.shortcuts.length, $settings.dock.monitorKey);
+      await positionDock(
+        $settings.dock.shortcuts.length,
+        $settings.dock.monitorKey,
+        openApps.length,
+        $settings.dock.enabled && $settings.dock.appBarMode
+      );
       syncHitRect();
     });
 
@@ -397,6 +522,7 @@
       if (springFrame !== null) cancelAnimationFrame(springFrame);
       unlistenRunning();
       unlistenAutoHide();
+      unlistenDisplays();
       rootObserver.disconnect();
       unlistenScale();
     };
@@ -412,7 +538,7 @@
     use:trackBar
     style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px"
   >
-    {#if shortcuts.length}
+    {#if shortcuts.length || openApps.length}
       <div
         class="slots"
         role="presentation"
@@ -445,6 +571,22 @@
               {magnify}
               scale={scales[i] ?? 1}
               running={isShortcutRunning(shortcut, runningExePaths, runningExeNames, lnkHintsCache)}
+            />
+          </div>
+        {/each}
+
+        {#if shortcuts.length && openApps.length}
+          <span class="divider slot-divider" aria-hidden="true"></span>
+        {/if}
+
+        {#each openApps as entry, j (entry.exePath)}
+          <div class="slot">
+            <DockItem
+              shortcut={toOpenShortcut(entry, openAppMeta)}
+              {magnify}
+              scale={scales[shortcuts.length + j] ?? 1}
+              running={true}
+              onActivate={() => focusOrMinimizeWindow(entry.hwnd)}
             />
           </div>
         {/each}
