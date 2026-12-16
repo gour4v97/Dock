@@ -32,6 +32,7 @@ export type Settings = {
   accent: string;
   font: string;
   clock: {
+    enabled: boolean;
     x: number;
     y: number;
     use24Hour: boolean;
@@ -71,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   accent: '#6b8bff',
   font: 'Inter',
   clock: {
+    enabled: true,
     x: 80,
     y: 80,
     use24Hour: false,

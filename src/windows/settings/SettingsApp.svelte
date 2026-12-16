@@ -326,6 +326,89 @@
   </header>
 
   <section class="group">
+    <div class="row column">
+      <div class="label">
+        <span class="title">Widget gallery</span>
+        <span class="sub">Enable or hide your desktop widgets</span>
+      </div>
+      <div class="widget-gallery">
+        <button
+          class="widget-card"
+          class:active={$settings.clock.enabled}
+          aria-pressed={$settings.clock.enabled}
+          on:click={() => patchClock({ enabled: !$settings.clock.enabled })}
+        >
+          <div class="widget-card-top">
+            <span class="widget-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+            </span>
+            <span class="widget-pill">{$settings.clock.enabled ? 'On' : 'Off'}</span>
+          </div>
+          <span class="widget-name">Clock</span>
+          <span class="widget-desc">Time &amp; date widget</span>
+        </button>
+
+        <button
+          class="widget-card"
+          class:active={$settings.weather.enabled}
+          aria-pressed={$settings.weather.enabled}
+          on:click={() => patchWeather({ enabled: !$settings.weather.enabled })}
+        >
+          <div class="widget-card-top">
+            <span class="widget-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M19 12h2M17 7l1.4-1.4" />
+                <circle cx="12" cy="12" r="3.5" />
+                <path d="M7 19h10a3 3 0 0 0 .4-5.97A4.5 4.5 0 0 0 8.5 14a2.5 2.5 0 0 0-1.5 5Z" />
+              </svg>
+            </span>
+            <span class="widget-pill">{$settings.weather.enabled ? 'On' : 'Off'}</span>
+          </div>
+          <span class="widget-name">Weather</span>
+          <span class="widget-desc">Live line on clock</span>
+        </button>
+
+        <button
+          class="widget-card"
+          class:active={$settings.calendar.enabled}
+          aria-pressed={$settings.calendar.enabled}
+          on:click={() => patchCalendar({ enabled: !$settings.calendar.enabled })}
+        >
+          <div class="widget-card-top">
+            <span class="widget-icon" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="16" rx="3" />
+              <path d="M8 3v4M16 3v4M3 10h18" />
+            </span>
+            <span class="widget-pill">{$settings.calendar.enabled ? 'On' : 'Off'}</span>
+          </div>
+          <span class="widget-name">Calendar</span>
+          <span class="widget-desc">Monthly grid widget</span>
+        </button>
+
+        <button
+          class="widget-card"
+          class:active={$settings.search.enabled}
+          aria-pressed={$settings.search.enabled}
+          on:click={() => patchSearch({ enabled: !$settings.search.enabled })}
+        >
+          <div class="widget-card-top">
+            <span class="widget-icon" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="m16 16 4.5 4.5" />
+            </span>
+            <span class="widget-pill">{$settings.search.enabled ? 'On' : 'Off'}</span>
+          </div>
+          <span class="widget-name">Search</span>
+          <span class="widget-desc">Google &amp; URL bar</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="group">
     <div class="row">
       <div class="label">
         <span class="title">Lock position</span>
@@ -398,21 +481,6 @@
   </section>
 
   <section class="group">
-    <div class="row">
-      <div class="label">
-        <span class="title">Show search bar</span>
-        <span class="sub">Floating Google search and URL launcher</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.search.enabled}
-          on:change={(e) => patchSearch({ enabled: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
     <div class="row column">
       <div class="label">
         <span class="title">Search display</span>
@@ -435,21 +503,6 @@
   </section>
 
   <section class="group">
-    <div class="row">
-      <div class="label">
-        <span class="title">Show weather</span>
-        <span class="sub">Current temperature above the clock</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.weather.enabled}
-          on:change={(e) => patchWeather({ enabled: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
     <div class="row column">
       <div class="label">
         <span class="title">Weather location</span>
@@ -481,21 +534,6 @@
   </section>
 
   <section class="group">
-    <div class="row">
-      <div class="label">
-        <span class="title">Show calendar</span>
-        <span class="sub">Floating monthly calendar widget</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.calendar.enabled}
-          on:change={(e) => patchCalendar({ enabled: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
     <div class="row column">
       <div class="label">
         <span class="title">Calendar display</span>
@@ -1009,6 +1047,89 @@
     color: var(--text-muted);
   }
   .option-card.active .option-label { color: var(--text); }
+
+  .widget-gallery {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .widget-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 12px;
+    border-radius: 14px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--field);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.14s, background 0.14s, opacity 0.14s;
+  }
+  .widget-card:hover { background: var(--control-hover); }
+  .widget-card.active {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 13%, var(--field));
+  }
+  .widget-card:not(.active) { opacity: 0.72; }
+
+  .widget-card-top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .widget-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--control);
+    display: grid;
+    place-items: center;
+    color: var(--text-muted);
+  }
+  .widget-card.active .widget-icon {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    color: var(--accent);
+  }
+  .widget-icon svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .widget-pill {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--control);
+    color: var(--text-faint);
+  }
+  .widget-card.active .widget-pill {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .widget-name {
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+  .widget-desc {
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--text-faint);
+  }
 
   .shortcut-list {
     list-style: none;

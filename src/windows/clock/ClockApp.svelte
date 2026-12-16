@@ -1,12 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
   import Clock from '../../lib/widgets/Clock.svelte';
   import { settings, initSettings } from '../../lib/stores/settings';
   import { applyTheme } from '../../lib/theme/theme';
 
   $: applyTheme($settings);
 
+  const appWindow = getCurrentWindow();
   let ready = false;
+
+  $: enabled = $settings.clock.enabled;
+
+  $: if (ready) {
+    if (enabled) void appWindow.show();
+    else void appWindow.hide();
+  }
 
   onMount(async () => {
     await initSettings();
