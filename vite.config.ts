@@ -21,7 +21,8 @@ export default defineConfig({
         settings: resolve(import.meta.dirname, 'settings.html'),
         dock: resolve(import.meta.dirname, 'dock.html'),
         search: resolve(import.meta.dirname, 'search.html'),
-        calendar: resolve(import.meta.dirname, 'calendar.html')
+        calendar: resolve(import.meta.dirname, 'calendar.html'),
+        onboarding: resolve(import.meta.dirname, 'onboarding.html')
       }
     }
   }

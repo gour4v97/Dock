@@ -64,7 +64,7 @@ Target look: GlassTab — dark frosted glass bar, brand-coloured tiles, calm clo
 
 - [x] **E1. GitHub Actions** building the Windows installer on every tag.
 - [x] **E2. Installer + auto-updater** (Tauri NSIS bundle + updater plugin).
-- [ ] **E3. Onboarding wizard:** pick preset, pick apps, done in under 2 minutes.
+- [x] **E3. Onboarding wizard:** pick preset, pick apps, done in under 2 minutes.
 - [ ] **E4. Settings backup / restore** (JSON export, like GlassTab).
 - [ ] **E5. README rewrite** with screenshots, install steps, feature list; update `BUILD_PLAN.md` (it only covers phases 1–3 as done).
 

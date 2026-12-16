@@ -334,6 +334,30 @@ fn open_settings_window(app: tauri::AppHandle) {
     open_settings(&app);
 }
 
+fn open_onboarding(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("onboarding") {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return;
+    }
+
+    let _ = WebviewWindowBuilder::new(
+        app,
+        "onboarding",
+        WebviewUrl::App("onboarding.html".into()),
+    )
+    .title("Welcome to Dock")
+    .inner_size(560.0, 600.0)
+    .resizable(false)
+    .center()
+    .build();
+}
+
+#[tauri::command]
+fn open_onboarding_window(app: tauri::AppHandle) {
+    open_onboarding(&app);
+}
+
 fn toggle_dock(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("dock") {
         if window.is_visible().unwrap_or(false) {
@@ -369,7 +393,8 @@ pub fn run() {
             set_vibrancy,
             set_dock_hit_rect,
             set_dock_auto_hide,
-            open_settings_window
+            open_settings_window,
+            open_onboarding_window
         ])
         .setup(|app| {
             let settings_item =

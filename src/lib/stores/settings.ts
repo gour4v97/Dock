@@ -29,6 +29,7 @@ export type Shortcut = {
 };
 
 export type Settings = {
+  onboardingCompleted: boolean;
   locked: boolean;
   opacity: number; // 0.3 - 1.0
   blur: BlurMode;
@@ -77,6 +78,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
+  onboardingCompleted: false,
   locked: false,
   opacity: 0.85,
   blur: 'acrylic',
@@ -179,7 +181,11 @@ export async function initSettings() {
     const hasFile = await exists(SETTINGS_FILE, { baseDir: BaseDirectory.AppConfig });
     if (hasFile) {
       const raw = await readTextFile(SETTINGS_FILE, { baseDir: BaseDirectory.AppConfig });
-      settings.set(withMissingUrlFavicons(mergeSettings(JSON.parse(raw))));
+      const parsed = JSON.parse(raw) as Partial<Settings>;
+      if (typeof parsed.onboardingCompleted !== 'boolean') {
+        parsed.onboardingCompleted = true;
+      }
+      settings.set(withMissingUrlFavicons(mergeSettings(parsed)));
     } else {
       await writeToDisk(withMissingUrlFavicons(DEFAULT_SETTINGS));
     }

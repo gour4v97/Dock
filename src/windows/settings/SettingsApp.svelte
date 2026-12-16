@@ -45,7 +45,7 @@
     iconUrlForPickedFile
   } from '../../lib/dock/icons';
   import { applyTheme, FONT_OPTIONS } from '../../lib/theme/theme';
-  import { PRESETS, type Preset } from '../../lib/theme/presets';
+  import { PRESETS, applyPreset, isPresetActive } from '../../lib/theme/presets';
 
   let ready = false;
 
@@ -265,32 +265,6 @@
       unlistenDisplays?.();
     };
   });
-
-  function applyPreset(p: Preset) {
-    patchSettings({
-      theme: p.theme,
-      accent: p.accent,
-      font: p.font,
-      opacity: p.opacity,
-      blur: p.blur
-    });
-    patchDock({
-      iconShape: p.iconShape,
-      iconStyle: p.iconStyle
-    });
-  }
-
-  function isPresetActive(p: Preset, s: Settings): boolean {
-    return (
-      s.theme === p.theme &&
-      s.accent === p.accent &&
-      s.font === p.font &&
-      s.blur === p.blur &&
-      Math.abs(s.opacity - p.opacity) < 0.005 &&
-      s.dock.iconShape === p.iconShape &&
-      s.dock.iconStyle === p.iconStyle
-    );
-  }
 
   function resetDefaults() {
     patchSettings(DEFAULT_SETTINGS);
@@ -1186,7 +1160,10 @@
     </div>
   </section>
 
-  <footer>
+  <footer class="settings-footer">
+    <button class="ghost" on:click={() => void invoke('open_onboarding_window')}>
+      Run setup wizard…
+    </button>
     <button class="ghost" on:click={resetDefaults}>Reset to defaults</button>
   </footer>
 </main>
@@ -1756,6 +1733,7 @@
   }
 
   footer { margin-top: 8px; }
+  .settings-footer { display: flex; flex-direction: column; gap: 10px; }
   .ghost {
     width: 100%;
     padding: 12px;
