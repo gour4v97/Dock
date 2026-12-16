@@ -45,7 +45,7 @@ These are from reading the code. Each is a strong suspect; P0 confirms with numb
 
 ## Phase P — Performance (do this first, about 1 weekend)
 
-- [ ] **P0. Measure baseline.** No code changes except `docs/PERF_LOG.md`.
+- [x] **P0. Measure baseline.** No code changes except `docs/PERF_LOG.md`.
   - Record in Task Manager (Details tab): number of `msedgewebview2.exe` processes, total RAM, idle CPU of `dock.exe` and WebView2 with the dock idle for 60 s, and while hovering icons.
   - Use WebView2 DevTools (right-click, Inspect, or enable devtools in dev) → Performance tab, record a 5 s hover over the dock; note the frame rate and the longest tasks.
   - Done when: `docs/PERF_LOG.md` has a "Baseline" table with those numbers.
