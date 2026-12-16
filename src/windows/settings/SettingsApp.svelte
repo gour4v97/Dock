@@ -11,6 +11,12 @@
   import DockItem from '../dock/DockItem.svelte';
   import { launchShortcut } from '../../lib/dock/launch';
   import {
+    BRAND_PRESETS,
+    findBrandForShortcut,
+    resolveShortcutVisual,
+    type BrandPreset
+  } from '../../lib/dock/brandIcons';
+  import {
     settings,
     initSettings,
     patchSettings,
@@ -148,8 +154,11 @@
 
   const ICON_STYLES: { id: IconStyle; label: string }[] = [
     { id: 'brand-glow', label: 'Brand glow' },
-    { id: 'frosted', label: 'Frosted' },
+    { id: 'aurora', label: 'Aurora' },
+    { id: 'glass-orb', label: 'Crystal' },
     { id: 'neon-ring', label: 'Neon ring' },
+    { id: 'frosted', label: 'Frosted' },
+    { id: 'duotone', label: 'Outline' },
     { id: 'mono', label: 'Mono' },
     { id: 'classic', label: 'Classic' }
   ];
@@ -174,6 +183,7 @@
   let editOriginalIconUrl: string | undefined = undefined;
   let editOriginalBrandColor: string | undefined = undefined;
   let editIconReplaced = false;
+  let editCustomIcon = false;
 
   // Drag-to-reorder state
   let dragId: string | null = null;
@@ -550,17 +560,39 @@
     addShortcut(await buildAppShortcutInput(picked));
   }
 
+  function findPinnedBrand(presetId: string): Shortcut | undefined {
+    return $settings.dock.shortcuts.find((s) => findBrandForShortcut(s)?.id === presetId);
+  }
+
+  function addOrEditBrand(preset: BrandPreset) {
+    const existing = findPinnedBrand(preset.id);
+    if (existing) {
+      openEdit(existing);
+      return;
+    }
+    addShortcut({
+      label: preset.label,
+      kind: 'url',
+      target: preset.url,
+      color: preset.color,
+      brandColor: preset.brandColor,
+      iconUrl: preset.svg
+    });
+  }
+
   function openEdit(s: Shortcut) {
+    const visual = resolveShortcutVisual(s);
     editingId = s.id;
     editLabel = s.label;
     editTarget = s.target;
     editOriginalTarget = s.target;
     editKind = s.kind;
     editColor = s.color;
-    editIconUrl = s.iconUrl;
-    editOriginalIconUrl = s.iconUrl;
-    editOriginalBrandColor = s.brandColor;
+    editIconUrl = visual.iconUrl;
+    editOriginalIconUrl = visual.iconUrl;
+    editOriginalBrandColor = visual.brandColor;
     editIconReplaced = false;
+    editCustomIcon = Boolean(s.customIcon);
   }
 
   function closeEdit() {
@@ -628,18 +660,34 @@
       kind: editKind,
       color: editColor,
       iconUrl,
-      brandColor
+      brandColor,
+      customIcon: editCustomIcon
     });
     closeEdit();
   }
 
   function clearEditIcon() {
     editIconUrl = undefined;
+    editCustomIcon = true;
+    editIconReplaced = true;
   }
 
   async function refreshEditIcon() {
     const target = editTarget.trim();
     if (!target) return;
+    editCustomIcon = false;
+    if (editKind === 'url') {
+      const brand = findBrandForShortcut({ kind: 'url', target, label: editLabel });
+      if (brand) {
+        editIconUrl = brand.svg;
+        editOriginalBrandColor = brand.brandColor;
+        editIconReplaced = false;
+        return;
+      }
+      const iconUrl = await cacheFavicon(target);
+      if (iconUrl) editIconUrl = iconUrl;
+      return;
+    }
     try {
       const iconUrl = await iconUrlForPickedFile(target);
       if (iconUrl) editIconUrl = iconUrl;
@@ -663,6 +711,7 @@
       if (iconUrl) {
         editIconUrl = iconUrl;
         editIconReplaced = true;
+        editCustomIcon = true;
       }
     } catch (error) {
       console.error('Could not load icon', error);
@@ -1100,7 +1149,11 @@
                   data-preview-style={styleOpt.id}
                   on:click={() => patchDock({ iconStyle: styleOpt.id })}
                 >
-                  <span class="option-preview style-preview">A</span>
+                  <span class="option-preview style-preview" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M9 7.8 16.5 12 9 16.2V7.8Z" fill="currentColor" />
+                    </svg>
+                  </span>
                   <span class="option-label">{styleOpt.label}</span>
                 </button>
               {/each}
@@ -1215,6 +1268,7 @@
 
             <ul class="shortcut-list">
               {#each $settings.dock.shortcuts as s (s.id)}
+                {@const rowVisual = resolveShortcutVisual(s)}
                 <li
                   draggable="true"
                   class:dragging={dragId === s.id}
@@ -1227,8 +1281,8 @@
                   title="Drag to reorder"
                 >
                   <span class="grip" aria-hidden="true">⋮⋮</span>
-                  {#if s.iconUrl}
-                    <img class="chip-img" src={s.iconUrl} alt={s.label} />
+                  {#if rowVisual.iconUrl}
+                    <img class="chip-img" src={rowVisual.iconUrl} alt={s.label} />
                   {:else}
                     <span class="chip" style="background: {s.color}">
                       {s.label.charAt(0).toUpperCase()}
@@ -1243,6 +1297,27 @@
                 </li>
               {/each}
             </ul>
+
+            <div class="brand-section">
+              <span class="brand-heading">Quick-add styled brand icons (click pinned to edit)</span>
+              <div class="brand-grid">
+                {#each BRAND_PRESETS as preset (preset.id)}
+                  {@const pinned = $settings.dock.shortcuts.some((s) => findBrandForShortcut(s)?.id === preset.id)}
+                  <button
+                    class="brand-chip"
+                    class:pinned
+                    style="--brand: {preset.brandColor}"
+                    on:click={() => addOrEditBrand(preset)}
+                  >
+                    <img src={preset.svg} alt={preset.label} />
+                    <span>{preset.label}</span>
+                    {#if pinned}
+                      <small>Pinned</small>
+                    {/if}
+                  </button>
+                {/each}
+              </div>
+            </div>
 
             <div class="add-url">
               <input placeholder="Label" bind:value={newLabel} />
@@ -2629,7 +2704,7 @@
     margin-top: 14px;
   }
   .option-grid.shapes { grid-template-columns: repeat(4, 1fr); }
-  .option-grid.styles { grid-template-columns: repeat(5, 1fr); }
+  .option-grid.styles { grid-template-columns: repeat(4, 1fr); }
   .option-grid.design-styles { grid-template-columns: repeat(4, 1fr); }
   .option-grid.corners { grid-template-columns: repeat(3, 1fr); }
 
@@ -2718,14 +2793,18 @@
   }
 
   .option-preview {
-    width: 30px;
-    height: 30px;
-    border-radius: calc(var(--icon-radius, 16px) * 0.52);
+    width: 32px;
+    height: 32px;
+    border-radius: calc(var(--icon-radius, 16px) * 0.54);
     display: grid;
     place-items: center;
     font-size: 12px;
     font-weight: 800;
     color: #fff;
+  }
+  .option-preview svg {
+    width: 16px;
+    height: 16px;
   }
   .shape-preview {
     background: color-mix(in srgb, var(--accent) 70%, #1e293b);
@@ -2740,6 +2819,18 @@
     );
     box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 45%, transparent);
   }
+  [data-preview-style='aurora'] .style-preview {
+    border: 1px solid color-mix(in srgb, var(--accent) 60%, rgba(255, 255, 255, 0.3));
+    background: linear-gradient(135deg, #ff3e66, var(--accent));
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  [data-preview-style='glass-orb'] .style-preview {
+    border: 1px solid rgba(255, 255, 255, 0.38);
+    background:
+      radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.48), transparent 55%),
+      linear-gradient(165deg, color-mix(in srgb, var(--accent) 52%, rgba(255, 255, 255, 0.16)), rgba(14, 18, 28, 0.88));
+    box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 36%, transparent);
+  }
   [data-preview-style='frosted'] .style-preview {
     border: 1px solid var(--surface-border);
     background: var(--control);
@@ -2750,6 +2841,11 @@
     background: rgba(10, 14, 22, 0.85);
     box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent);
   }
+  [data-preview-style='duotone'] .style-preview {
+    border: 1.5px solid color-mix(in srgb, var(--accent) 78%, transparent);
+    background: color-mix(in srgb, var(--accent) 16%, rgba(12, 16, 26, 0.6));
+    color: var(--accent);
+  }
   [data-preview-style='mono'] .style-preview {
     border: 1px solid var(--surface-border);
     background: rgba(148, 163, 184, 0.22);
@@ -2758,6 +2854,69 @@
   [data-preview-style='classic'] .style-preview {
     background: var(--accent);
     color: var(--on-accent);
+  }
+
+  .brand-section {
+    margin: 6px 0 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--surface-border);
+  }
+  .brand-heading {
+    display: block;
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-faint);
+  }
+  .brand-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 8px;
+  }
+  .brand-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    border: 1px solid var(--surface-border);
+    background: var(--field);
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.14s, background 0.14s, transform 0.14s;
+  }
+  .brand-chip:hover {
+    background: var(--control-hover);
+    border-color: color-mix(in srgb, var(--brand) 55%, var(--surface-border));
+    transform: translateY(-1px);
+  }
+  .brand-chip.pinned {
+    border-color: color-mix(in srgb, var(--brand) 55%, var(--surface-border));
+    background: color-mix(in srgb, var(--brand) 12%, var(--field));
+  }
+  .brand-chip img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+    flex: none;
+  }
+  .brand-chip span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+  }
+  .brand-chip small {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--brand);
   }
   .option-label {
     font-size: 11.5px;

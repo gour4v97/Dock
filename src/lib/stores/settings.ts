@@ -13,7 +13,15 @@ import { faviconUrlFor } from '../dock/icons';
 
 export type ShortcutKind = 'url' | 'app';
 export type IconShape = 'rounded' | 'squircle' | 'circle' | 'sharp';
-export type IconStyle = 'brand-glow' | 'frosted' | 'neon-ring' | 'mono' | 'classic';
+export type IconStyle =
+  | 'brand-glow'
+  | 'aurora'
+  | 'glass-orb'
+  | 'neon-ring'
+  | 'frosted'
+  | 'duotone'
+  | 'mono'
+  | 'classic';
 export type ClockWeight = 'thin' | 'regular' | 'bold';
 export type WidgetSize = 'compact' | 'medium' | 'large';
 export type ClockSize = WidgetSize;
@@ -29,6 +37,7 @@ export type Shortcut = {
   color: string; // tile background when there is no icon image
   brandColor?: string; // dominant colour extracted from iconUrl and cached
   iconUrl?: string; // optional image (data URL or https)
+  customIcon?: boolean; // true when user explicitly replaced or cleared the icon
 };
 
 export type Settings = {
