@@ -36,6 +36,7 @@ export type Settings = {
   blur: BlurMode;
   theme: 'dark' | 'light';
   accent: string;
+  wallpaperUrl?: string;
   font: string;
   clock: {
     enabled: boolean;

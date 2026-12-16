@@ -449,6 +449,8 @@ pub fn run() {
             running::resolve_shortcut_exe_hints,
             running::toggle_window_focus,
             wallpaper::sample_wallpaper_accent,
+            wallpaper::set_desktop_wallpaper_from_file,
+            wallpaper::set_desktop_wallpaper_from_url,
             taskbar::set_taskbar_auto_hide,
             taskbar::set_dock_appbar,
             set_vibrancy,

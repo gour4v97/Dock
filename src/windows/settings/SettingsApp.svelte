@@ -120,9 +120,65 @@
   let dragId: string | null = null;
   let dragOverId: string | null = null;
 
-  // Wallpaper accent sampling state
+  const ANIME_WALLPAPERS = [
+    {
+      id: 'ly9qzq',
+      name: 'Twilight Sky',
+      resolution: '2500×1407',
+      url: 'https://w.wallhaven.cc/full/ly/wallhaven-ly9qzq.jpg',
+      thumb: 'https://th.wallhaven.cc/small/ly/ly9qzq.jpg',
+      color: '#663399'
+    },
+    {
+      id: '96l5xd',
+      name: 'Emerald Horizon',
+      resolution: '4K',
+      url: 'https://w.wallhaven.cc/full/96/wallhaven-96l5xd.png',
+      thumb: 'https://th.wallhaven.cc/small/96/96l5xd.jpg',
+      color: '#77cc33'
+    },
+    {
+      id: 'l83k62',
+      name: 'Crimson Dusk',
+      resolution: '4K',
+      url: 'https://w.wallhaven.cc/full/l8/wallhaven-l83k62.jpg',
+      thumb: 'https://th.wallhaven.cc/small/l8/l83k62.jpg',
+      color: '#ea4c88'
+    },
+    {
+      id: '852q62',
+      name: 'Amber Street',
+      resolution: '6000×4000',
+      url: 'https://w.wallhaven.cc/full/85/wallhaven-852q62.png',
+      thumb: 'https://th.wallhaven.cc/small/85/852q62.jpg',
+      color: '#cc6633'
+    },
+    {
+      id: '2y89my',
+      name: 'Midnight Blue',
+      resolution: '3728×2098',
+      url: 'https://w.wallhaven.cc/full/2y/wallhaven-2y89my.jpg',
+      thumb: 'https://th.wallhaven.cc/small/2y/2y89my.jpg',
+      color: '#66cccc'
+    },
+    {
+      id: '3ldkoy',
+      name: 'Sunset Glow',
+      resolution: '4K',
+      url: 'https://w.wallhaven.cc/full/3l/wallhaven-3ldkoy.jpg',
+      thumb: 'https://th.wallhaven.cc/small/3l/3ldkoy.jpg',
+      color: '#cc3333'
+    }
+  ];
+
+  // Wallpaper picker & accent sampling state
   let samplingWallpaper = false;
   let wallpaperAccentError = '';
+  let applyingWallpaper = false;
+  let wallpaperStatus = '';
+  let wallpaperError = false;
+  let matchWallpaperAccent = true;
+  let customWallpaperUrl = '';
 
   async function pickAccentFromWallpaper() {
     samplingWallpaper = true;
@@ -135,6 +191,61 @@
         typeof error === 'string' ? error : 'Could not sample wallpaper accent';
     } finally {
       samplingWallpaper = false;
+    }
+  }
+
+  async function applyWallpaperUrl(url: string) {
+    const cleaned = url.trim();
+    if (!cleaned) return;
+    applyingWallpaper = true;
+    wallpaperStatus = 'Applying wallpaper…';
+    wallpaperError = false;
+    try {
+      const accent = await invoke<string>('set_desktop_wallpaper_from_url', {
+        url: cleaned
+      });
+      patchSettings({
+        wallpaperUrl: cleaned,
+        ...(matchWallpaperAccent ? { accent } : {})
+      });
+      wallpaperStatus = 'Desktop wallpaper updated';
+    } catch (error) {
+      wallpaperError = true;
+      wallpaperStatus =
+        typeof error === 'string' ? error : 'Could not apply wallpaper URL';
+    } finally {
+      applyingWallpaper = false;
+    }
+  }
+
+  async function pickLocalWallpaper() {
+    const picked = await open({
+      title: 'Choose desktop wallpaper',
+      multiple: false,
+      directory: false,
+      filters: [
+        { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }
+      ]
+    });
+    if (typeof picked !== 'string') return;
+    applyingWallpaper = true;
+    wallpaperStatus = 'Applying wallpaper…';
+    wallpaperError = false;
+    try {
+      const accent = await invoke<string>('set_desktop_wallpaper_from_file', {
+        path: picked
+      });
+      patchSettings({
+        wallpaperUrl: picked,
+        ...(matchWallpaperAccent ? { accent } : {})
+      });
+      wallpaperStatus = 'Desktop wallpaper updated';
+    } catch (error) {
+      wallpaperError = true;
+      wallpaperStatus =
+        typeof error === 'string' ? error : 'Could not apply wallpaper file';
+    } finally {
+      applyingWallpaper = false;
     }
   }
 
@@ -1013,6 +1124,62 @@
         {/if}
       </div>
     </div>
+
+    <div class="row column">
+      <div class="label">
+        <span class="title">Desktop wallpaper</span>
+        <span class="sub">Pick an anime wallpaper from Wallhaven or set your own image</span>
+      </div>
+
+      <div class="wallpaper-grid">
+        {#each ANIME_WALLPAPERS as wp (wp.id)}
+          <button
+            class="wp-card"
+            class:active={$settings.wallpaperUrl === wp.url}
+            disabled={applyingWallpaper}
+            style="--wp-fallback: {wp.color}"
+            on:click={() => void applyWallpaperUrl(wp.url)}
+          >
+            <img src={wp.thumb} alt={wp.name} loading="lazy" />
+            <span class="wp-overlay">
+              <span class="wp-name">{wp.name}</span>
+              <span class="wp-res">{wp.resolution}</span>
+            </span>
+          </button>
+        {/each}
+      </div>
+
+      <label class="wp-match-row">
+        <input type="checkbox" bind:checked={matchWallpaperAccent} />
+        <span>Match Dock accent colour to selected wallpaper</span>
+      </label>
+
+      <div class="add-url">
+        <input
+          placeholder="https://… image URL"
+          bind:value={customWallpaperUrl}
+        />
+        <button
+          class="primary"
+          disabled={applyingWallpaper || !customWallpaperUrl.trim()}
+          on:click={() => void applyWallpaperUrl(customWallpaperUrl)}
+        >
+          Apply
+        </button>
+      </div>
+
+      <button
+        class="ghost"
+        disabled={applyingWallpaper}
+        on:click={pickLocalWallpaper}
+      >
+        Browse local image…
+      </button>
+
+      {#if wallpaperStatus}
+        <span class="sub" class:error-note={wallpaperError}>{wallpaperStatus}</span>
+      {/if}
+    </div>
   </section>
 
   <section class="group">
@@ -1841,5 +2008,75 @@
   }
   .backup-actions .ghost {
     flex: 1;
+  }
+
+  .wallpaper-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .wp-card {
+    position: relative;
+    padding: 0;
+    height: 68px;
+    border-radius: 10px;
+    border: 2px solid var(--surface-border);
+    background: var(--wp-fallback, var(--field));
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color 0.14s, transform 0.14s;
+  }
+  .wp-card:hover { transform: translateY(-1px); border-color: var(--text-muted); }
+  .wp-card.active { border-color: var(--accent); }
+  .wp-card:disabled { opacity: 0.6; cursor: wait; }
+
+  .wp-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .wp-overlay {
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 12px 6px 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 4px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.78));
+    color: #fff;
+  }
+
+  .wp-name {
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .wp-res {
+    font-size: 9px;
+    opacity: 0.8;
+    flex: none;
+  }
+
+  .wp-match-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 10px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .wp-match-row input {
+    accent-color: var(--accent);
+    width: 15px;
+    height: 15px;
   }
 </style>
