@@ -27,7 +27,8 @@
     DOCK_PADDING,
     DOCK_UTIL_GAP,
     DOCK_UTIL_SIZE,
-    RUNNING_APPS_EVENT
+    RUNNING_APPS_EVENT,
+    DOCK_AUTO_HIDE_EVENT
   } from '../../lib/config/paths';
 
   $: applyTheme($settings);
@@ -65,12 +66,22 @@
   $: shortcuts = $settings.dock.shortcuts;
   $: enabled = $settings.dock.enabled;
   $: magnify = $settings.dock.magnify;
+  $: autoHide = $settings.dock.autoHide;
   $: monitorKey = $settings.dock.monitorKey;
   $: iconShape = $settings.dock.iconShape;
   $: iconStyle = $settings.dock.iconStyle;
   $: positionKey = `${shortcuts.length}:${monitorKey}`;
 
-  $: if (ready) void invoke('set_vibrancy', { theme: $settings.theme });
+  let autoHidden = false;
+
+  $: if (ready) {
+    void invoke('set_dock_auto_hide', { enabled: autoHide });
+    if (!autoHide) autoHidden = false;
+  }
+
+  $: if (ready) {
+    void invoke('set_vibrancy', { theme: $settings.theme, blur: $settings.blur });
+  }
 
   $: if (ready && positionKey !== lastPositionKey) {
     lastPositionKey = positionKey;
@@ -358,6 +369,11 @@
       applyRunningSnapshot(event.payload);
     });
 
+    const unlistenAutoHide = await listen<boolean>(DOCK_AUTO_HIDE_EVENT, (event) => {
+      autoHidden = Boolean(event.payload);
+      if (autoHidden) clearWaveHover();
+    });
+
     void invoke<RunningAppsSnapshot>('get_running_apps')
       .then(applyRunningSnapshot)
       .catch((error) => console.error('Could not query running apps', error));
@@ -380,6 +396,7 @@
     return () => {
       if (springFrame !== null) cancelAnimationFrame(springFrame);
       unlistenRunning();
+      unlistenAutoHide();
       rootObserver.disconnect();
       unlistenScale();
     };
@@ -389,6 +406,7 @@
 <main class="dock-root" bind:this={rootEl}>
   <nav
     class="bar surface"
+    class:auto-hidden={autoHidden}
     data-icon-shape={iconShape}
     data-icon-style={iconStyle}
     use:trackBar
@@ -488,6 +506,13 @@
     border-radius: 24px;
     background: linear-gradient(160deg, rgba(22, 28, 42, 0.88), rgba(10, 14, 22, 0.78));
     box-shadow: 0 3px 12px rgba(0, 0, 0, 0.38), inset 0 1px 0 var(--surface-highlight);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  }
+
+  .bar.auto-hidden {
+    transform: translateY(calc(100% + 20px));
+    opacity: 0;
+    pointer-events: none;
   }
 
   :global(:root[data-theme='light']) .bar {

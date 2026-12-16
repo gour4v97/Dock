@@ -14,6 +14,9 @@ import { faviconUrlFor } from '../dock/icons';
 export type ShortcutKind = 'url' | 'app';
 export type IconShape = 'rounded' | 'squircle' | 'circle' | 'sharp';
 export type IconStyle = 'brand-glow' | 'frosted' | 'neon-ring' | 'mono' | 'classic';
+export type ClockWeight = 'thin' | 'regular' | 'bold';
+export type ClockSize = 'compact' | 'medium' | 'large';
+export type BlurMode = 'acrylic' | 'mica' | 'none';
 
 export type Shortcut = {
   id: string;
@@ -28,18 +31,24 @@ export type Shortcut = {
 export type Settings = {
   locked: boolean;
   opacity: number; // 0.3 - 1.0
+  blur: BlurMode;
   theme: 'dark' | 'light';
   accent: string;
   font: string;
   clock: {
+    enabled: boolean;
     x: number;
     y: number;
     use24Hour: boolean;
+    showDate: boolean;
+    weight: ClockWeight;
+    size: ClockSize;
     monitorKey: string;
   };
   dock: {
     enabled: boolean;
     magnify: boolean;
+    autoHide: boolean;
     monitorKey: string;
     iconShape: IconShape;
     iconStyle: IconStyle;
@@ -67,18 +76,24 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   locked: false,
   opacity: 0.85,
+  blur: 'acrylic',
   theme: 'dark',
   accent: '#6b8bff',
   font: 'Inter',
   clock: {
+    enabled: true,
     x: 80,
     y: 80,
     use24Hour: false,
+    showDate: true,
+    weight: 'thin',
+    size: 'medium',
     monitorKey: 'primary'
   },
   dock: {
     enabled: true,
     magnify: true,
+    autoHide: true,
     monitorKey: 'primary',
     iconShape: 'rounded',
     iconStyle: 'brand-glow',

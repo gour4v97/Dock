@@ -1,12 +1,18 @@
 mod icons;
 mod running;
+mod wallpaper;
 
-use std::sync::Mutex;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Manager, WebviewUrl, WebviewWindowBuilder,
+    Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
 };
+
+const DOCK_AUTO_HIDE_EVENT: &str = "dock://auto-hide";
 
 // The dock window is larger than its rounded bar (for hover-magnify overflow),
 // and DWM Acrylic paints the full HWND rectangle, so keep Acrylic off the dock.
@@ -23,25 +29,44 @@ struct LogicalRect {
 #[derive(Default)]
 struct DockHitBounds(Mutex<Option<LogicalRect>>);
 
+struct DockAutoHide(AtomicBool);
+
+impl Default for DockAutoHide {
+    fn default() -> Self {
+        Self(AtomicBool::new(true))
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn tint_for(theme: &str) -> (u8, u8, u8, u8) {
     if theme == "light" { (245, 247, 250, 140) } else { (18, 24, 35, 120) }
 }
 
-fn apply_vibrancy_all(app: &tauri::AppHandle, theme: &str) {
+fn apply_vibrancy_all(app: &tauri::AppHandle, theme: &str, blur: &str) {
     #[cfg(target_os = "windows")]
     for label in WIDGET_WINDOWS {
         if let Some(window) = app.get_webview_window(label) {
-            let _ = window_vibrancy::apply_acrylic(&window, Some(tint_for(theme)));
+            let _ = window_vibrancy::clear_vibrancy(&window);
+            match blur {
+                "none" => {}
+                "mica" => {
+                    if window_vibrancy::apply_mica(&window, Some(theme == "dark")).is_err() {
+                        let _ = window_vibrancy::apply_acrylic(&window, Some(tint_for(theme)));
+                    }
+                }
+                _ => {
+                    let _ = window_vibrancy::apply_acrylic(&window, Some(tint_for(theme)));
+                }
+            }
         }
     }
     #[cfg(not(target_os = "windows"))]
-    let _ = (app, theme);
+    let _ = (app, theme, blur);
 }
 
 #[tauri::command]
-fn set_vibrancy(app: tauri::AppHandle, theme: String) {
-    apply_vibrancy_all(&app, &theme);
+fn set_vibrancy(app: tauri::AppHandle, theme: String, blur: Option<String>) {
+    apply_vibrancy_all(&app, &theme, blur.as_deref().unwrap_or("acrylic"));
 }
 
 #[tauri::command]
@@ -60,15 +85,96 @@ fn set_dock_hit_rect(
     }
 }
 
+#[tauri::command]
+fn set_dock_auto_hide(state: tauri::State<'_, DockAutoHide>, enabled: bool) {
+    state.0.store(enabled, Ordering::Relaxed);
+}
+
+#[cfg(target_os = "windows")]
+fn has_maximized_window_on_monitor(dock_window: &tauri::WebviewWindow) -> bool {
+    use windows_sys::Win32::Foundation::{BOOL, FALSE, HWND, LPARAM, TRUE};
+    use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromWindow, HMONITOR, MONITOR_DEFAULTTONEAREST};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowLongW, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic,
+        IsWindowVisible, IsZoomed, GWL_EXSTYLE, WS_EX_TOOLWINDOW,
+    };
+
+    let Ok(raw_hwnd) = dock_window.hwnd() else {
+        return false;
+    };
+    let dock_hwnd = raw_hwnd.0 as HWND;
+    let dock_monitor = unsafe { MonitorFromWindow(dock_hwnd, MONITOR_DEFAULTTONEAREST) };
+    if dock_monitor.is_null() {
+        return false;
+    }
+
+    struct SearchCtx {
+        dock_hwnd: HWND,
+        dock_monitor: HMONITOR,
+        self_pid: u32,
+        found: bool,
+    }
+
+    unsafe extern "system" fn check_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let ctx = &mut *(lparam as *mut SearchCtx);
+        if hwnd == ctx.dock_hwnd || IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 || IsZoomed(hwnd) == 0 {
+            return TRUE;
+        }
+        if (GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW) != 0 || GetWindowTextLengthW(hwnd) <= 0 {
+            return TRUE;
+        }
+
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == ctx.self_pid {
+            return TRUE;
+        }
+
+        let mut cloaked: u32 = 0;
+        let hr = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED as u32,
+            &mut cloaked as *mut u32 as *mut core::ffi::c_void,
+            std::mem::size_of::<u32>() as u32,
+        );
+        if hr == 0 && cloaked != 0 {
+            return TRUE;
+        }
+
+        if MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) == ctx.dock_monitor {
+            ctx.found = true;
+            return FALSE;
+        }
+        TRUE
+    }
+
+    let mut ctx = SearchCtx {
+        dock_hwnd,
+        dock_monitor,
+        self_pid: std::process::id(),
+        found: false,
+    };
+
+    unsafe {
+        let _ = EnumWindows(Some(check_window), &mut ctx as *mut SearchCtx as LPARAM);
+    }
+
+    ctx.found
+}
+
 #[cfg(target_os = "windows")]
 fn start_dock_click_through_watcher(app: tauri::AppHandle) {
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
     use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
     std::thread::spawn(move || {
         let mut ignoring: Option<bool> = None;
+        let mut last_auto_hidden: Option<bool> = None;
+        let mut has_maximized = false;
+        let mut last_max_check = Instant::now() - Duration::from_secs(1);
 
         loop {
             let Some(window) = app.get_webview_window("dock") else {
@@ -126,7 +232,34 @@ fn start_dock_click_through_watcher(app: tauri::AppHandle) {
 
             let inside_bar = pt.x >= left && pt.x < right && pt.y >= top && pt.y < bottom;
             let lbutton_down = unsafe { (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) != 0 };
-            let should_ignore = !(inside_bar || (was_active && lbutton_down));
+
+            let auto_hide_enabled = app.state::<DockAutoHide>().0.load(Ordering::Relaxed);
+            if auto_hide_enabled {
+                if last_max_check.elapsed() >= Duration::from_millis(300) {
+                    has_maximized = has_maximized_window_on_monitor(&window);
+                    last_max_check = Instant::now();
+                }
+            } else {
+                has_maximized = false;
+            }
+
+            let reveal_edge_y = wy + wh - (10.0 * scale).round() as i32;
+            let in_reveal_strip = pt.x >= left && pt.x < right && pt.y >= reveal_edge_y;
+
+            let should_auto_hide = if !auto_hide_enabled || !has_maximized {
+                false
+            } else if last_auto_hidden == Some(false) {
+                !(inside_bar || in_reveal_strip || (was_active && lbutton_down))
+            } else {
+                !in_reveal_strip
+            };
+
+            if last_auto_hidden != Some(should_auto_hide) {
+                let _ = app.emit(DOCK_AUTO_HIDE_EVENT, should_auto_hide);
+                last_auto_hidden = Some(should_auto_hide);
+            }
+
+            let should_ignore = should_auto_hide || !(inside_bar || (was_active && lbutton_down));
 
             if ignoring != Some(should_ignore) && window.set_ignore_cursor_events(should_ignore).is_ok() {
                 ignoring = Some(should_ignore);
@@ -174,6 +307,7 @@ fn toggle_dock(app: &tauri::AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .manage(DockHitBounds::default())
+        .manage(DockAutoHide::default())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -183,8 +317,10 @@ pub fn run() {
             icons::fetch_favicon_data_url,
             running::get_running_apps,
             running::resolve_shortcut_exe_hints,
+            wallpaper::sample_wallpaper_accent,
             set_vibrancy,
             set_dock_hit_rect,
+            set_dock_auto_hide,
             open_settings_window
         ])
         .setup(|app| {
@@ -208,7 +344,7 @@ pub fn run() {
             )?;
 
             // Acrylic blur on all widget windows, following the theme.
-            apply_vibrancy_all(app.handle(), "dark");
+            apply_vibrancy_all(app.handle(), "dark", "acrylic");
 
             #[cfg(target_os = "windows")]
             start_dock_click_through_watcher(app.handle().clone());

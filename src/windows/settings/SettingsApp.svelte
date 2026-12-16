@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { invoke } from '@tauri-apps/api/core';
   import {
     settings,
     initSettings,
@@ -16,8 +17,12 @@
     DEFAULT_SETTINGS
   } from '../../lib/stores/settings';
   import type {
+    BlurMode,
+    ClockSize,
+    ClockWeight,
     IconShape,
     IconStyle,
+    Settings,
     Shortcut,
     ShortcutKind
   } from '../../lib/stores/settings';
@@ -31,11 +36,34 @@
     iconUrlForPickedFile
   } from '../../lib/dock/icons';
   import { applyTheme, FONT_OPTIONS } from '../../lib/theme/theme';
-  import { PRESETS } from '../../lib/theme/presets';
+  import { PRESETS, type Preset } from '../../lib/theme/presets';
+
+  let ready = false;
 
   $: applyTheme($settings);
+  $: if (ready) {
+    void invoke('set_vibrancy', { theme: $settings.theme, blur: $settings.blur });
+  }
 
   const accents = ['#6b8bff', '#8a7dff', '#4fd1c5', '#ff8a7d', '#ffd166', '#ffffff'];
+
+  const CLOCK_WEIGHTS: { id: ClockWeight; label: string }[] = [
+    { id: 'thin', label: 'Thin' },
+    { id: 'regular', label: 'Regular' },
+    { id: 'bold', label: 'Bold' }
+  ];
+
+  const CLOCK_SIZES: { id: ClockSize; label: string }[] = [
+    { id: 'compact', label: 'Compact' },
+    { id: 'medium', label: 'Medium' },
+    { id: 'large', label: 'Large' }
+  ];
+
+  const BLUR_MODES: { id: BlurMode; label: string }[] = [
+    { id: 'acrylic', label: 'Acrylic' },
+    { id: 'mica', label: 'Mica' },
+    { id: 'none', label: 'Off' }
+  ];
 
   const ICON_SHAPES: { id: IconShape; label: string }[] = [
     { id: 'rounded', label: 'Rounded' },
@@ -77,6 +105,24 @@
   let dragId: string | null = null;
   let dragOverId: string | null = null;
 
+  // Wallpaper accent sampling state
+  let samplingWallpaper = false;
+  let wallpaperAccentError = '';
+
+  async function pickAccentFromWallpaper() {
+    samplingWallpaper = true;
+    wallpaperAccentError = '';
+    try {
+      const hex = await invoke<string>('sample_wallpaper_accent');
+      patchSettings({ accent: hex });
+    } catch (error) {
+      wallpaperAccentError =
+        typeof error === 'string' ? error : 'Could not sample wallpaper accent';
+    } finally {
+      samplingWallpaper = false;
+    }
+  }
+
   const TILE_COLORS = ['#ff5252', '#6b8bff', '#8a7dff', '#4fd1c5', '#ffb020', '#ff7ac6'];
 
   async function loadDisplays() {
@@ -89,8 +135,35 @@
 
   onMount(async () => {
     await initSettings();
+    ready = true;
     await loadDisplays();
   });
+
+  function applyPreset(p: Preset) {
+    patchSettings({
+      theme: p.theme,
+      accent: p.accent,
+      font: p.font,
+      opacity: p.opacity,
+      blur: p.blur
+    });
+    patchDock({
+      iconShape: p.iconShape,
+      iconStyle: p.iconStyle
+    });
+  }
+
+  function isPresetActive(p: Preset, s: Settings): boolean {
+    return (
+      s.theme === p.theme &&
+      s.accent === p.accent &&
+      s.font === p.font &&
+      s.blur === p.blur &&
+      Math.abs(s.opacity - p.opacity) < 0.005 &&
+      s.dock.iconShape === p.iconShape &&
+      s.dock.iconStyle === p.iconStyle
+    );
+  }
 
   function resetDefaults() {
     patchSettings(DEFAULT_SETTINGS);
@@ -326,6 +399,89 @@
   </header>
 
   <section class="group">
+    <div class="row column">
+      <div class="label">
+        <span class="title">Widget gallery</span>
+        <span class="sub">Enable or hide your desktop widgets</span>
+      </div>
+      <div class="widget-gallery">
+        <button
+          class="widget-card"
+          class:active={$settings.clock.enabled}
+          aria-pressed={$settings.clock.enabled}
+          on:click={() => patchClock({ enabled: !$settings.clock.enabled })}
+        >
+          <div class="widget-card-top">
+            <span class="widget-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+            </span>
+            <span class="widget-pill">{$settings.clock.enabled ? 'On' : 'Off'}</span>
+          </div>
+          <span class="widget-name">Clock</span>
+          <span class="widget-desc">Time &amp; date widget</span>
+        </button>
+
+        <button
+          class="widget-card"
+          class:active={$settings.weather.enabled}
+          aria-pressed={$settings.weather.enabled}
+          on:click={() => patchWeather({ enabled: !$settings.weather.enabled })}
+        >
+          <div class="widget-card-top">
+            <span class="widget-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M19 12h2M17 7l1.4-1.4" />
+                <circle cx="12" cy="12" r="3.5" />
+                <path d="M7 19h10a3 3 0 0 0 .4-5.97A4.5 4.5 0 0 0 8.5 14a2.5 2.5 0 0 0-1.5 5Z" />
+              </svg>
+            </span>
+            <span class="widget-pill">{$settings.weather.enabled ? 'On' : 'Off'}</span>
+          </div>
+          <span class="widget-name">Weather</span>
+          <span class="widget-desc">Live line on clock</span>
+        </button>
+
+        <button
+          class="widget-card"
+          class:active={$settings.calendar.enabled}
+          aria-pressed={$settings.calendar.enabled}
+          on:click={() => patchCalendar({ enabled: !$settings.calendar.enabled })}
+        >
+          <div class="widget-card-top">
+            <span class="widget-icon" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="16" rx="3" />
+              <path d="M8 3v4M16 3v4M3 10h18" />
+            </span>
+            <span class="widget-pill">{$settings.calendar.enabled ? 'On' : 'Off'}</span>
+          </div>
+          <span class="widget-name">Calendar</span>
+          <span class="widget-desc">Monthly grid widget</span>
+        </button>
+
+        <button
+          class="widget-card"
+          class:active={$settings.search.enabled}
+          aria-pressed={$settings.search.enabled}
+          on:click={() => patchSearch({ enabled: !$settings.search.enabled })}
+        >
+          <div class="widget-card-top">
+            <span class="widget-icon" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="m16 16 4.5 4.5" />
+            </span>
+            <span class="widget-pill">{$settings.search.enabled ? 'On' : 'Off'}</span>
+          </div>
+          <span class="widget-name">Search</span>
+          <span class="widget-desc">Google &amp; URL bar</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="group">
     <div class="row">
       <div class="label">
         <span class="title">Lock position</span>
@@ -354,6 +510,57 @@
         />
         <span class="track"></span>
       </label>
+    </div>
+
+    <div class="row">
+      <div class="label">
+        <span class="title">Show date line</span>
+        <span class="sub">Display weekday and date above the clock</span>
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.clock.showDate}
+          on:change={(e) => patchClock({ showDate: e.currentTarget.checked })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="row column">
+      <div class="label">
+        <span class="title">Clock numeral weight</span>
+        <span class="sub">Thin condensed look or heavier digits</span>
+      </div>
+      <div class="seg-group">
+        {#each CLOCK_WEIGHTS as w (w.id)}
+          <button
+            class="seg-btn"
+            class:active={$settings.clock.weight === w.id}
+            on:click={() => patchClock({ weight: w.id })}
+          >
+            {w.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="row column">
+      <div class="label">
+        <span class="title">Clock size</span>
+        <span class="sub">Scale the clock numerals</span>
+      </div>
+      <div class="seg-group">
+        {#each CLOCK_SIZES as sz (sz.id)}
+          <button
+            class="seg-btn"
+            class:active={$settings.clock.size === sz.id}
+            on:click={() => patchClock({ size: sz.id })}
+          >
+            {sz.label}
+          </button>
+        {/each}
+      </div>
     </div>
   </section>
 
@@ -398,21 +605,6 @@
   </section>
 
   <section class="group">
-    <div class="row">
-      <div class="label">
-        <span class="title">Show search bar</span>
-        <span class="sub">Floating Google search and URL launcher</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.search.enabled}
-          on:change={(e) => patchSearch({ enabled: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
     <div class="row column">
       <div class="label">
         <span class="title">Search display</span>
@@ -435,21 +627,6 @@
   </section>
 
   <section class="group">
-    <div class="row">
-      <div class="label">
-        <span class="title">Show weather</span>
-        <span class="sub">Current temperature above the clock</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.weather.enabled}
-          on:change={(e) => patchWeather({ enabled: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
     <div class="row column">
       <div class="label">
         <span class="title">Weather location</span>
@@ -481,21 +658,6 @@
   </section>
 
   <section class="group">
-    <div class="row">
-      <div class="label">
-        <span class="title">Show calendar</span>
-        <span class="sub">Floating monthly calendar widget</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.calendar.enabled}
-          on:change={(e) => patchCalendar({ enabled: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
     <div class="row column">
       <div class="label">
         <span class="title">Calendar display</span>
@@ -521,18 +683,19 @@
     <div class="row column">
       <div class="label">
         <span class="title">Presets</span>
-        <span class="sub">One click sets theme, accent, font and opacity</span>
+        <span class="sub">One click sets theme, accent, icon style, shape, blur and opacity</span>
       </div>
       <div class="presets">
         {#each PRESETS as p (p.id)}
           <button
             class="preset"
-            class:active={$settings.theme === p.theme && $settings.accent === p.accent && $settings.font === p.font}
+            class:active={isPresetActive(p, $settings)}
             style="--p-accent: {p.accent}; --p-bg: {p.theme === 'dark' ? '#141a26' : '#f3f5fa'}; --p-fg: {p.theme === 'dark' ? '#eef4ff' : '#111827'}"
-            on:click={() => patchSettings({ theme: p.theme, accent: p.accent, font: p.font, opacity: p.opacity })}
+            on:click={() => applyPreset(p)}
           >
             <span class="preset-clock">12:30</span>
             <span class="preset-name">{p.name}</span>
+            <span class="preset-meta">{p.iconStyle} · {p.blur}</span>
           </button>
         {/each}
       </div>
@@ -573,6 +736,24 @@
   <section class="group">
     <div class="row column">
       <div class="label">
+        <span class="title">Window blur</span>
+        <span class="sub">Windows backdrop effect for widgets</span>
+      </div>
+      <div class="seg-group">
+        {#each BLUR_MODES as mode (mode.id)}
+          <button
+            class="seg-btn"
+            class:active={$settings.blur === mode.id}
+            on:click={() => patchSettings({ blur: mode.id })}
+          >
+            {mode.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="row column">
+      <div class="label">
         <span class="title">Opacity</span>
         <span class="sub">{Math.round($settings.opacity * 100)}%</span>
       </div>
@@ -590,6 +771,7 @@
     <div class="row column">
       <div class="label">
         <span class="title">Accent colour</span>
+        <span class="sub">Pick a colour or sample from your current wallpaper</span>
       </div>
       <div class="swatches">
         {#each accents as color}
@@ -601,6 +783,26 @@
             on:click={() => patchSettings({ accent: color })}
           ></button>
         {/each}
+        {#if !accents.includes($settings.accent)}
+          <button
+            class="swatch active"
+            style="background: {$settings.accent}"
+            aria-label={`Custom accent ${$settings.accent}`}
+            title={$settings.accent}
+          ></button>
+        {/if}
+      </div>
+      <div class="wallpaper-row">
+        <button
+          class="ghost small"
+          disabled={samplingWallpaper}
+          on:click={pickAccentFromWallpaper}
+        >
+          {samplingWallpaper ? 'Sampling wallpaper…' : 'Sample from wallpaper'}
+        </button>
+        {#if wallpaperAccentError}
+          <span class="sub error-note">{wallpaperAccentError}</span>
+        {/if}
       </div>
     </div>
   </section>
@@ -631,6 +833,21 @@
           type="checkbox"
           checked={$settings.dock.magnify}
           on:change={(e) => patchDock({ magnify: e.currentTarget.checked })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="row">
+      <div class="label">
+        <span class="title">Auto-hide when maximised</span>
+        <span class="sub">Slide the dock away when a window is maximised</span>
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.dock.autoHide}
+          on:change={(e) => patchDock({ autoHide: e.currentTarget.checked })}
         />
         <span class="track"></span>
       </label>
@@ -922,7 +1139,8 @@
   }
   .preset.active { border-color: var(--p-accent); }
   .preset-clock { display: block; font-size: 22px; font-weight: 800; letter-spacing: -0.05em; color: var(--p-accent); }
-  .preset-name { display: block; margin-top: 6px; font-size: 11.5px; opacity: 0.75; }
+  .preset-name { display: block; margin-top: 6px; font-size: 11.5px; font-weight: 600; opacity: 0.9; }
+  .preset-meta { display: block; margin-top: 2px; font-size: 10px; opacity: 0.55; }
 
   .swatches { display: flex; gap: 10px; margin-top: 14px; }
   .swatch {
@@ -933,6 +1151,20 @@
     cursor: pointer;
   }
   .swatch.active { border-color: var(--text); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); }
+
+  .wallpaper-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .wallpaper-row .ghost.small {
+    width: auto;
+    padding: 8px 12px;
+    font-size: 12.5px;
+  }
+  .error-note { color: #ff8a7d; }
 
   .option-grid {
     display: grid;
@@ -1009,6 +1241,115 @@
     color: var(--text-muted);
   }
   .option-card.active .option-label { color: var(--text); }
+
+  .widget-gallery {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .widget-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 12px;
+    border-radius: 14px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--field);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.14s, background 0.14s, opacity 0.14s;
+  }
+  .widget-card:hover { background: var(--control-hover); }
+  .widget-card.active {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 13%, var(--field));
+  }
+  .widget-card:not(.active) { opacity: 0.72; }
+
+  .widget-card-top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .widget-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--control);
+    display: grid;
+    place-items: center;
+    color: var(--text-muted);
+  }
+  .widget-card.active .widget-icon {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    color: var(--accent);
+  }
+  .widget-icon svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .widget-pill {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--control);
+    color: var(--text-faint);
+  }
+  .widget-card.active .widget-pill {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .widget-name {
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+  .widget-desc {
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--text-faint);
+  }
+
+  .seg-group {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .seg-btn {
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--field);
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.14s, border-color 0.14s, color 0.14s;
+  }
+  .seg-btn:hover { background: var(--control-hover); color: var(--text); }
+  .seg-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+  }
 
   .shortcut-list {
     list-style: none;

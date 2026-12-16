@@ -7,6 +7,7 @@
   } from '../weather/openMeteo';
 
   export let date: string;
+  export let showDate = true;
 
   let weather: CurrentWeather | null = null;
   let loading = false;
@@ -50,24 +51,30 @@
   }
 </script>
 
-<div class="weather-line">
-  <span>{date}</span>
-
-  {#if enabled}
-    <span class="separator"></span>
-
-    {#if weather}
-      <span class="weather" title={`${weather.description} · ${weather.location}`}>
-        <span aria-hidden="true">{weather.symbol}</span>
-        <span>{weather.temperature}{weather.unit}</span>
-      </span>
-    {:else if loading}
-      <span class="weather muted">Loading weather</span>
-    {:else if failed}
-      <span class="weather muted">Weather unavailable</span>
+{#if showDate || enabled}
+  <div class="weather-line">
+    {#if showDate}
+      <span>{date}</span>
     {/if}
-  {/if}
-</div>
+
+    {#if showDate && enabled}
+      <span class="separator" aria-hidden="true">·</span>
+    {/if}
+
+    {#if enabled}
+      {#if weather}
+        <span class="weather" title={`${weather.description} · ${weather.location}`}>
+          <span aria-hidden="true">{weather.symbol}</span>
+          <span>{weather.temperature}{weather.unit}</span>
+        </span>
+      {:else if loading}
+        <span class="weather muted">Loading weather</span>
+      {:else if failed}
+        <span class="weather muted">Weather unavailable</span>
+      {/if}
+    {/if}
+  </div>
+{/if}
 
 <style>
   .weather-line {
