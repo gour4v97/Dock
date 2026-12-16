@@ -22,7 +22,7 @@ Target look: GlassTab — dark frosted glass bar, brand-coloured tiles, calm clo
 
 ## Phase A — Fix what's visibly wrong (do first, ~1 weekend)
 
-- [ ] **A1. Acrylic shape check.** `window-vibrancy` colours the whole window, so a 112px-tall dock window may show a blurred rectangle behind the rounded bar.
+- [x] **A1. Acrylic shape check.** `window-vibrancy` colours the whole window, so a 112px-tall dock window may show a blurred rectangle behind the rounded bar.
   - Test on a bright wallpaper. If it's a rectangle: shrink the dock window to the bar's exact size (resize in `positionDock`, keep magnify overflow inside via padding trick or scale from inside), or drop Acrylic on the dock and use a CSS gradient surface.
   - Done when: no visible rectangle outside the rounded bar.
   - Commit: `fix(dock): blur matches rounded bar`

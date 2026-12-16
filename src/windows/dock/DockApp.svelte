@@ -122,6 +122,8 @@
   .dock-root {
     width: 100vw;
     height: 100vh;
+    padding-bottom: 6px;
+    box-sizing: border-box;
     display: grid;
     place-items: end center;
     background: transparent;
@@ -131,6 +133,13 @@
     display: flex;
     align-items: flex-end;
     border-radius: 24px;
+    background: linear-gradient(160deg, rgba(22, 28, 42, 0.88), rgba(10, 14, 22, 0.78));
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.38), inset 0 1px 0 var(--surface-highlight);
+  }
+
+  :global(:root[data-theme='light']) .bar {
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.9), rgba(236, 240, 248, 0.82));
+    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.16), inset 0 1px 0 var(--surface-highlight);
   }
 
   .bar.empty {

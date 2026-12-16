@@ -6,7 +6,9 @@ use tauri::{
     Manager, WebviewUrl, WebviewWindowBuilder,
 };
 
-const WIDGET_WINDOWS: [&str; 4] = ["main", "dock", "search", "calendar"];
+// The dock window is larger than its rounded bar (for hover-magnify overflow),
+// and DWM Acrylic paints the full HWND rectangle, so keep Acrylic off the dock.
+const WIDGET_WINDOWS: [&str; 3] = ["main", "search", "calendar"];
 
 #[cfg(target_os = "windows")]
 fn tint_for(theme: &str) -> (u8, u8, u8, u8) {
