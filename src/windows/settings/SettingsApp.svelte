@@ -3,7 +3,11 @@
   import { getVersion } from '@tauri-apps/api/app';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
-  import { DISPLAYS_CHANGED_EVENT } from '../../lib/config/paths';
+  import {
+    CLOCK_METRICS,
+    DISPLAYS_CHANGED_EVENT,
+    getDockMetrics
+  } from '../../lib/config/paths';
   import DockItem from '../dock/DockItem.svelte';
   import { launchShortcut } from '../../lib/dock/launch';
   import {
@@ -25,12 +29,14 @@
   } from '../../lib/stores/settings';
   import type {
     BlurMode,
-    ClockSize,
     ClockWeight,
     IconShape,
     IconStyle,
     Shortcut,
-    ShortcutKind
+    ShortcutKind,
+    WidgetCorner,
+    WidgetSize,
+    WidgetStyle
   } from '../../lib/stores/settings';
   import { open, save, confirm } from '@tauri-apps/plugin-dialog';
   import {
@@ -55,7 +61,7 @@
   const NAV_ITEMS: { id: SectionId; label: string; subtitle: string }[] = [
     { id: 'overview', label: 'Overview', subtitle: 'Live stage, desktop widgets & quick controls' },
     { id: 'dock', label: 'Dock & Apps', subtitle: 'Shortcuts, icon styles, shapes & bar behaviour' },
-    { id: 'widgets', label: 'Widgets', subtitle: 'Clock typography, weather, search & monitor layout' },
+    { id: 'widgets', label: 'Widgets', subtitle: 'Widget sizes, surface designs, clock, weather & displays' },
     { id: 'appearance', label: 'Themes & Wallpaper', subtitle: 'Presets, GlassTab surface, accent & anime wallpapers' },
     { id: 'system', label: 'System', subtitle: 'Windows startup, layer behaviour, backup & updates' }
   ];
@@ -78,6 +84,12 @@
   $: stageClockDate = formatStageDate(now);
   $: stageClockWeight =
     $settings.clock.weight === 'thin' ? 200 : $settings.clock.weight === 'bold' ? 700 : 400;
+  $: stageClockFontPx = Math.round((CLOCK_METRICS[$settings.clock.size]?.fontSize ?? 88) * 0.52);
+  $: dockPreviewMetrics = getDockMetrics($settings.dock.size);
+  $: stageDockTileSize =
+    $settings.dock.size === 'compact' ? 38 : $settings.dock.size === 'large' ? 54 : 46;
+  $: stageSearchWidth =
+    $settings.search.size === 'compact' ? 200 : $settings.search.size === 'large' ? 300 : 250;
   $: stageBgUrl = /^https?:\/\//i.test($settings.wallpaperUrl) ? $settings.wallpaperUrl : '';
 
   const accents = ['#6b8bff', '#8a7dff', '#4fd1c5', '#ff8a7d', '#ffd166', '#ffffff'];
@@ -88,11 +100,38 @@
     { id: 'bold', label: 'Bold' }
   ];
 
-  const CLOCK_SIZES: { id: ClockSize; label: string }[] = [
+  const WIDGET_SIZES: { id: WidgetSize; label: string }[] = [
     { id: 'compact', label: 'Compact' },
     { id: 'medium', label: 'Medium' },
     { id: 'large', label: 'Large' }
   ];
+
+  const WIDGET_STYLES: { id: WidgetStyle; label: string; desc: string }[] = [
+    { id: 'glass', label: 'Glass', desc: 'Frosted gradient' },
+    { id: 'matte', label: 'Matte', desc: 'Clean flat' },
+    { id: 'neon', label: 'Neon', desc: 'Accent rim' },
+    { id: 'minimal', label: 'Minimal', desc: 'Floating look' }
+  ];
+
+  const WIDGET_CORNERS: { id: WidgetCorner; label: string }[] = [
+    { id: 'rounded', label: 'Rounded' },
+    { id: 'pill', label: 'Pill' },
+    { id: 'sharp', label: 'Sharp' }
+  ];
+
+  $: unifiedWidgetSize =
+    $settings.clock.size === $settings.calendar.size &&
+    $settings.clock.size === $settings.search.size &&
+    $settings.clock.size === $settings.dock.size
+      ? $settings.clock.size
+      : null;
+
+  function setAllWidgetSizes(size: WidgetSize) {
+    patchClock({ size });
+    patchCalendar({ size });
+    patchSearch({ size });
+    patchDock({ size });
+  }
 
   const BLUR_MODES: { id: BlurMode; label: string }[] = [
     { id: 'acrylic', label: 'Acrylic' },
@@ -799,23 +838,33 @@
               <span class="title">Live Desktop Stage</span>
               <span class="sub">Interactive preview — click a shortcut tile to launch it, or configure below</span>
             </div>
-            <button class="ghost sm" on:click={() => (activeSection = 'appearance')}>
-              Change wallpaper…
-            </button>
+            <div class="stage-head-actions">
+              <button class="ghost sm" on:click={() => (activeSection = 'widgets')}>
+                Size &amp; design…
+              </button>
+              <button class="ghost sm" on:click={() => (activeSection = 'appearance')}>
+                Wallpaper…
+              </button>
+            </div>
           </div>
 
           <div
             class="stage-canvas"
+            data-widget-style={$settings.widgetStyle}
+            data-widget-corner={$settings.widgetCorner}
             style={stageBgUrl ? `background-image: url('${stageBgUrl}')` : undefined}
           >
             <div class="stage-scrim"></div>
             <div class="stage-top">
               {#if $settings.clock.enabled}
-                <div class="stage-clock">
+                <div class="stage-clock surface">
                   {#if $settings.clock.showDate}
                     <div class="stage-date">{stageClockDate}</div>
                   {/if}
-                  <div class="stage-time" style="font-weight: {stageClockWeight}">
+                  <div
+                    class="stage-time"
+                    style="font-weight: {stageClockWeight}; font-size: {stageClockFontPx}px"
+                  >
                     {stageClockTime}
                   </div>
                   {#if $settings.weather.enabled}
@@ -827,7 +876,7 @@
               {/if}
 
               {#if $settings.search.enabled}
-                <div class="stage-search">
+                <div class="stage-search surface" style="width: {stageSearchWidth}px">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <circle cx="11" cy="11" r="6.5" />
                     <path d="m16 16 4.5 4.5" />
@@ -839,13 +888,14 @@
 
             {#if $settings.dock.enabled}
               <div
-                class="stage-dock"
+                class="stage-dock surface"
                 data-icon-shape={$settings.dock.iconShape}
                 data-icon-style={$settings.dock.iconStyle}
               >
                 {#each $settings.dock.shortcuts as shortcut (shortcut.id)}
                   <DockItem
                     {shortcut}
+                    size={stageDockTileSize}
                     magnify={false}
                     onActivate={() => launchShortcut(shortcut)}
                   />
@@ -982,18 +1032,37 @@
             </div>
             <div class="dock-preview-tray">
               <div
-                class="stage-dock compact"
+                class="stage-dock compact surface"
                 data-icon-shape={$settings.dock.iconShape}
                 data-icon-style={$settings.dock.iconStyle}
               >
                 {#each $settings.dock.shortcuts as shortcut (shortcut.id)}
                   <DockItem
                     {shortcut}
+                    size={dockPreviewMetrics.itemSize}
                     magnify={false}
                     onActivate={() => openEdit(shortcut)}
                   />
                 {/each}
               </div>
+            </div>
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">Dock size</span>
+              <span class="sub">Adjust icon tile size and dock height</span>
+            </div>
+            <div class="seg-group">
+              {#each WIDGET_SIZES as sz (sz.id)}
+                <button
+                  class="seg-btn"
+                  class:active={$settings.dock.size === sz.id}
+                  on:click={() => patchDock({ size: sz.id })}
+                >
+                  {sz.label}
+                </button>
+              {/each}
             </div>
           </div>
 
@@ -1274,6 +1343,129 @@
         </section>
 
         <section class="group">
+          <div class="row column">
+            <div class="label">
+              <span class="title">Widget design</span>
+              <span class="sub">Surface style applied across Clock, Calendar, Search and Dock</span>
+            </div>
+            <div class="option-grid design-styles">
+              {#each WIDGET_STYLES as styleOpt (styleOpt.id)}
+                <button
+                  class="option-card"
+                  class:active={$settings.widgetStyle === styleOpt.id}
+                  data-preview-widget={styleOpt.id}
+                  on:click={() => patchSettings({ widgetStyle: styleOpt.id })}
+                >
+                  <span class="widget-design-preview">12:30</span>
+                  <span class="option-label">{styleOpt.label}</span>
+                  <span class="option-sub">{styleOpt.desc}</span>
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">Widget corners</span>
+              <span class="sub">Roundness of widget cards and pills</span>
+            </div>
+            <div class="option-grid corners">
+              {#each WIDGET_CORNERS as corner (corner.id)}
+                <button
+                  class="option-card"
+                  class:active={$settings.widgetCorner === corner.id}
+                  data-preview-corner={corner.id}
+                  on:click={() => patchSettings({ widgetCorner: corner.id })}
+                >
+                  <span class="corner-preview"></span>
+                  <span class="option-label">{corner.label}</span>
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">All widgets size</span>
+              <span class="sub">Resize Clock, Calendar, Search and Dock together, or tune each below</span>
+            </div>
+            <div class="seg-group">
+              {#each WIDGET_SIZES as sz (sz.id)}
+                <button
+                  class="seg-btn"
+                  class:active={unifiedWidgetSize === sz.id}
+                  on:click={() => setAllWidgetSizes(sz.id)}
+                >
+                  {sz.label}
+                </button>
+              {/each}
+            </div>
+
+            <div class="size-grid">
+              <div class="size-box">
+                <span class="size-label">Clock</span>
+                <div class="seg-group compact">
+                  {#each WIDGET_SIZES as sz (sz.id)}
+                    <button
+                      class="seg-btn"
+                      class:active={$settings.clock.size === sz.id}
+                      on:click={() => patchClock({ size: sz.id })}
+                    >
+                      {sz.label}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="size-box">
+                <span class="size-label">Calendar</span>
+                <div class="seg-group compact">
+                  {#each WIDGET_SIZES as sz (sz.id)}
+                    <button
+                      class="seg-btn"
+                      class:active={$settings.calendar.size === sz.id}
+                      on:click={() => patchCalendar({ size: sz.id })}
+                    >
+                      {sz.label}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="size-box">
+                <span class="size-label">Search bar</span>
+                <div class="seg-group compact">
+                  {#each WIDGET_SIZES as sz (sz.id)}
+                    <button
+                      class="seg-btn"
+                      class:active={$settings.search.size === sz.id}
+                      on:click={() => patchSearch({ size: sz.id })}
+                    >
+                      {sz.label}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="size-box">
+                <span class="size-label">Dock bar</span>
+                <div class="seg-group compact">
+                  {#each WIDGET_SIZES as sz (sz.id)}
+                    <button
+                      class="seg-btn"
+                      class:active={$settings.dock.size === sz.id}
+                      on:click={() => patchDock({ size: sz.id })}
+                    >
+                      {sz.label}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="group">
           <div class="row">
             <div class="label">
               <span class="title">Lock position</span>
@@ -1332,24 +1524,6 @@
                   on:click={() => patchClock({ weight: w.id })}
                 >
                   {w.label}
-                </button>
-              {/each}
-            </div>
-          </div>
-
-          <div class="row column">
-            <div class="label">
-              <span class="title">Clock size</span>
-              <span class="sub">Scale the clock numerals</span>
-            </div>
-            <div class="seg-group">
-              {#each CLOCK_SIZES as sz (sz.id)}
-                <button
-                  class="seg-btn"
-                  class:active={$settings.clock.size === sz.id}
-                  on:click={() => patchClock({ size: sz.id })}
-                >
-                  {sz.label}
                 </button>
               {/each}
             </div>
@@ -2147,9 +2321,14 @@
     gap: 12px;
     margin-bottom: 14px;
   }
+  .stage-head-actions {
+    display: flex;
+    gap: 8px;
+    flex: none;
+  }
   .stage-canvas {
     position: relative;
-    height: 256px;
+    min-height: 268px;
     border-radius: 16px;
     border: 1px solid var(--surface-border);
     background:
@@ -2162,7 +2341,8 @@
     flex-direction: column;
     justify-content: space-between;
     align-items: center;
-    padding: 20px 16px 14px;
+    gap: 14px;
+    padding: 18px 16px 14px;
     box-sizing: border-box;
   }
   .stage-scrim {
@@ -2183,8 +2363,13 @@
     flex-direction: column;
     align-items: center;
     gap: 10px;
-    color: #f8fafc;
+    color: var(--text);
     text-align: center;
+  }
+  .stage-clock {
+    padding: 10px 20px;
+    border-radius: var(--widget-radius-lg, 24px);
+    backdrop-filter: blur(12px);
   }
   .stage-date {
     font-size: 11px;
@@ -2197,6 +2382,7 @@
     font-size: 46px;
     line-height: 1;
     letter-spacing: -0.04em;
+    color: var(--accent);
     text-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
   }
   .stage-weather {
@@ -2210,12 +2396,11 @@
     gap: 8px;
     width: 250px;
     padding: 7px 12px;
-    border-radius: 999px;
-    background: rgba(16, 22, 34, 0.65);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    color: rgba(248, 250, 252, 0.72);
+    border-radius: var(--widget-radius-md, 999px);
+    color: var(--text-muted);
     font-size: 12px;
     backdrop-filter: blur(12px);
+    transition: width 0.16s ease, border-radius 0.16s ease;
   }
   .stage-search svg {
     width: 14px;
@@ -2230,9 +2415,7 @@
     align-items: center;
     gap: 10px;
     padding: 8px 12px;
-    border-radius: 22px;
-    background: color-mix(in srgb, var(--surface) 88%, rgba(12, 16, 26, 0.72));
-    border: 1px solid var(--surface-border);
+    border-radius: var(--widget-radius-lg, 22px);
     box-shadow: 0 14px 30px rgba(0, 0, 0, 0.36);
     backdrop-filter: blur(18px);
     max-width: 100%;
@@ -2447,6 +2630,73 @@
   }
   .option-grid.shapes { grid-template-columns: repeat(4, 1fr); }
   .option-grid.styles { grid-template-columns: repeat(5, 1fr); }
+  .option-grid.design-styles { grid-template-columns: repeat(4, 1fr); }
+  .option-grid.corners { grid-template-columns: repeat(3, 1fr); }
+
+  .widget-design-preview {
+    width: 64px;
+    height: 36px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--accent);
+    border: 1px solid var(--surface-border);
+    background: var(--surface);
+  }
+  [data-preview-widget='matte'] .widget-design-preview {
+    background: rgba(18, 22, 32, 0.94);
+  }
+  [data-preview-widget='neon'] .widget-design-preview {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, rgba(14, 18, 28, 0.92));
+    box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  [data-preview-widget='minimal'] .widget-design-preview {
+    border-color: transparent;
+    background: rgba(12, 16, 24, 0.22);
+  }
+  .corner-preview {
+    width: 54px;
+    height: 28px;
+    border: 1.5px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  [data-preview-corner='rounded'] .corner-preview { border-radius: 10px; }
+  [data-preview-corner='pill'] .corner-preview { border-radius: 999px; }
+  [data-preview-corner='sharp'] .corner-preview { border-radius: 3px; }
+  .option-sub {
+    font-size: 10.5px;
+    color: var(--text-faint);
+  }
+
+  .size-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--surface-border);
+  }
+  .size-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .size-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+  .seg-group.compact {
+    margin-top: 0;
+    gap: 6px;
+  }
+  .seg-group.compact .seg-btn {
+    padding: 7px 6px;
+    font-size: 11.5px;
+  }
 
   .option-card {
     display: flex;

@@ -7,7 +7,7 @@
     initSettings,
     patchCalendar
   } from '../../lib/stores/settings';
-  import { DISPLAYS_CHANGED_EVENT } from '../../lib/config/paths';
+  import { CALENDAR_METRICS, DISPLAYS_CHANGED_EVENT } from '../../lib/config/paths';
   import {
     clampPhysicalRectToMonitor,
     getDefaultCalendarPosition,
@@ -28,9 +28,6 @@
 
   const appWindow = getCurrentWindow();
 
-  const WINDOW_WIDTH = 250;
-  const WINDOW_HEIGHT = 270;
-
   const weekDays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
   let now = new Date();
@@ -38,10 +35,13 @@
   let viewMonth = now.getMonth();
   let ready = false;
   let lastMonitorKey = '';
+  let lastSize = '';
   let applyingBounds = false;
 
   $: enabled = $settings.calendar.enabled;
   $: monitorKey = $settings.calendar.monitorKey;
+  $: calSize = $settings.calendar.size ?? 'medium';
+  $: calDim = CALENDAR_METRICS[calSize] ?? CALENDAR_METRICS.medium;
   $: title = new Intl.DateTimeFormat(undefined, {
     month: 'long',
     year: 'numeric'
@@ -59,11 +59,17 @@
     void moveToSelectedMonitor();
   }
 
+  $: if (ready && calSize !== lastSize) {
+    lastSize = calSize;
+    void restorePosition();
+  }
+
   onMount(async () => {
     await initSettings();
     await restorePosition();
 
     lastMonitorKey = $settings.calendar.monitorKey;
+    lastSize = $settings.calendar.size ?? 'medium';
     ready = true;
 
     const timer = window.setInterval(() => {
@@ -143,9 +149,10 @@
 
     if (!monitor) return;
 
+    const dims = CALENDAR_METRICS[$settings.calendar.size ?? 'medium'] ?? CALENDAR_METRICS.medium;
     const scale = monitor.scaleFactor || 1;
-    const width = Math.round(WINDOW_WIDTH * scale);
-    const height = Math.round(WINDOW_HEIGHT * scale);
+    const width = Math.round(dims.windowWidth * scale);
+    const height = Math.round(dims.windowHeight * scale);
 
     const savedX = $settings.calendar.x;
     const savedY = $settings.calendar.y;
@@ -154,8 +161,8 @@
       savedX === null || savedY === null
         ? getDefaultCalendarPosition(
             monitor,
-            WINDOW_WIDTH,
-            WINDOW_HEIGHT
+            dims.windowWidth,
+            dims.windowHeight
           )
         : clampPhysicalRectToMonitor(
             savedX,
@@ -181,13 +188,14 @@
     const monitor = await resolveMonitor($settings.calendar.monitorKey);
     if (!monitor) return;
 
+    const dims = CALENDAR_METRICS[$settings.calendar.size ?? 'medium'] ?? CALENDAR_METRICS.medium;
     const scale = monitor.scaleFactor || 1;
-    const width = Math.round(WINDOW_WIDTH * scale);
-    const height = Math.round(WINDOW_HEIGHT * scale);
+    const width = Math.round(dims.windowWidth * scale);
+    const height = Math.round(dims.windowHeight * scale);
     const position = getDefaultCalendarPosition(
       monitor,
-      WINDOW_WIDTH,
-      WINDOW_HEIGHT
+      dims.windowWidth,
+      dims.windowHeight
     );
 
     applyingBounds = true;
@@ -210,6 +218,7 @@
   <section
     class="calendar-card surface"
     class:locked={$settings.locked}
+    style="--cal-width: {calDim.cardWidth}px; --cal-pad: {calDim.padding}px; --cal-day: {calDim.daySize}px; --cal-title: {calDim.titleSize}px; --cal-font: {calDim.dayFont}px"
   >
     <!-- Window dragging is pointer-only; buttons inside handle keyboard interaction -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -274,10 +283,10 @@
   }
 
   .calendar-card {
-    width: 226px;
+    width: var(--cal-width, 226px);
     box-sizing: border-box;
-    padding: 16px;
-    border-radius: 24px;
+    padding: var(--cal-pad, 16px);
+    border-radius: var(--widget-radius-lg, 24px);
     font-family: var(--font, Inter, system-ui, sans-serif);
   }
 
@@ -308,7 +317,7 @@
 
   .month-button span {
     display: block;
-    font-size: 14px;
+    font-size: var(--cal-title, 14px);
     font-weight: 750;
   }
 
@@ -361,14 +370,14 @@
   }
 
   .days span {
-    width: 24px;
-    height: 24px;
+    width: var(--cal-day, 24px);
+    height: var(--cal-day, 24px);
     justify-self: center;
     display: grid;
     place-items: center;
-    border-radius: 8px;
+    border-radius: var(--widget-radius-sm, 8px);
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: var(--cal-font, 10px);
     font-weight: 600;
   }
 

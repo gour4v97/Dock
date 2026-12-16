@@ -8,7 +8,7 @@
     initSettings,
     patchSearch
   } from '../../lib/stores/settings';
-  import { DISPLAYS_CHANGED_EVENT } from '../../lib/config/paths';
+  import { DISPLAYS_CHANGED_EVENT, SEARCH_METRICS } from '../../lib/config/paths';
   import {
     clampPhysicalRectToMonitor,
     getDefaultSearchPosition,
@@ -21,16 +21,16 @@
 
   const appWindow = getCurrentWindow();
 
-  const WINDOW_WIDTH = 480;
-  const WINDOW_HEIGHT = 96;
-
   let query = '';
   let ready = false;
   let lastMonitorKey = '';
+  let lastSize = '';
   let applyingBounds = false;
 
   $: enabled = $settings.search.enabled;
   $: monitorKey = $settings.search.monitorKey;
+  $: searchSize = $settings.search.size ?? 'medium';
+  $: searchDim = SEARCH_METRICS[searchSize] ?? SEARCH_METRICS.medium;
 
   $: if (ready) {
     if (enabled) void appWindow.show();
@@ -42,11 +42,17 @@
     void moveToSelectedMonitor();
   }
 
+  $: if (ready && searchSize !== lastSize) {
+    lastSize = searchSize;
+    void restorePosition();
+  }
+
   onMount(async () => {
     await initSettings();
     await restorePosition();
 
     lastMonitorKey = $settings.search.monitorKey;
+    lastSize = $settings.search.size ?? 'medium';
     ready = true;
 
     const unlistenMove = await appWindow.onMoved(({ payload }) => {
@@ -76,9 +82,10 @@
     const monitor = await resolveMonitor($settings.search.monitorKey);
     if (!monitor) return;
 
+    const dims = SEARCH_METRICS[$settings.search.size ?? 'medium'] ?? SEARCH_METRICS.medium;
     const scale = monitor.scaleFactor || 1;
-    const width = Math.round(WINDOW_WIDTH * scale);
-    const height = Math.round(WINDOW_HEIGHT * scale);
+    const width = Math.round(dims.windowWidth * scale);
+    const height = Math.round(dims.windowHeight * scale);
 
     const savedX = $settings.search.x;
     const savedY = $settings.search.y;
@@ -87,8 +94,8 @@
       savedX === null || savedY === null
         ? getDefaultSearchPosition(
             monitor,
-            WINDOW_WIDTH,
-            WINDOW_HEIGHT
+            dims.windowWidth,
+            dims.windowHeight
           )
         : clampPhysicalRectToMonitor(
             savedX,
@@ -114,13 +121,14 @@
     const monitor = await resolveMonitor($settings.search.monitorKey);
     if (!monitor) return;
 
+    const dims = SEARCH_METRICS[$settings.search.size ?? 'medium'] ?? SEARCH_METRICS.medium;
     const scale = monitor.scaleFactor || 1;
-    const width = Math.round(WINDOW_WIDTH * scale);
-    const height = Math.round(WINDOW_HEIGHT * scale);
+    const width = Math.round(dims.windowWidth * scale);
+    const height = Math.round(dims.windowHeight * scale);
     const position = getDefaultSearchPosition(
       monitor,
-      WINDOW_WIDTH,
-      WINDOW_HEIGHT
+      dims.windowWidth,
+      dims.windowHeight
     );
 
     applyingBounds = true;
@@ -158,6 +166,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <form
     class="search-card surface"
+    style="--search-width: {searchDim.cardWidth}px; --search-height: {searchDim.cardHeight}px; --search-btn: {searchDim.buttonSize}px; --search-font: {searchDim.fontSize}px"
     on:mousedown={startDrag}
     on:submit|preventDefault={submitSearch}
   >
@@ -216,14 +225,14 @@
   }
 
   .search-card {
-    width: 440px;
-    height: 58px;
+    width: var(--search-width, 440px);
+    height: var(--search-height, 58px);
     box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 7px 8px 7px 13px;
-    border-radius: 19px;
+    border-radius: var(--widget-radius-md, 19px);
     cursor: grab;
   }
 
@@ -254,7 +263,9 @@
     outline: 0;
     background: transparent;
     color: var(--text);
-    font: 500 14px Inter, system-ui, sans-serif;
+    font-family: var(--font, Inter, system-ui, sans-serif);
+    font-weight: 500;
+    font-size: var(--search-font, 14px);
     cursor: text;
     user-select: text;
   }
@@ -269,12 +280,12 @@
   }
 
   .search-button {
-    width: 42px;
-    height: 42px;
+    width: var(--search-btn, 42px);
+    height: var(--search-btn, 42px);
     flex: none;
     display: grid;
     place-items: center;
-    border-radius: 13px;
+    border-radius: var(--widget-radius-sm, 13px);
     color: var(--on-accent);
     background: var(--accent);
     transition:

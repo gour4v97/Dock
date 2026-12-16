@@ -4,6 +4,7 @@
   import { DOCK_ITEM_SIZE } from '../../lib/config/paths';
 
   export let shortcut: Shortcut;
+  export let size = DOCK_ITEM_SIZE;
   export let magnify = true;
   export let scale = 1;
   export let running = false;
@@ -24,7 +25,7 @@
   <button
     class="tile"
     class:magnify
-    style="--size: {DOCK_ITEM_SIZE}px; --bg: {shortcut.color}; --brand: {shortcut.brandColor ?? shortcut.color}"
+    style="--size: {size}px; --bg: {shortcut.color}; --brand: {shortcut.brandColor ?? shortcut.color}"
     aria-label={shortcut.label}
     on:click={() => (onActivate ? onActivate() : launchShortcut(shortcut))}
   >

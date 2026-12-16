@@ -15,7 +15,10 @@ export type ShortcutKind = 'url' | 'app';
 export type IconShape = 'rounded' | 'squircle' | 'circle' | 'sharp';
 export type IconStyle = 'brand-glow' | 'frosted' | 'neon-ring' | 'mono' | 'classic';
 export type ClockWeight = 'thin' | 'regular' | 'bold';
-export type ClockSize = 'compact' | 'medium' | 'large';
+export type WidgetSize = 'compact' | 'medium' | 'large';
+export type ClockSize = WidgetSize;
+export type WidgetStyle = 'glass' | 'matte' | 'neon' | 'minimal';
+export type WidgetCorner = 'rounded' | 'pill' | 'sharp';
 export type BlurMode = 'acrylic' | 'mica' | 'none';
 
 export type Shortcut = {
@@ -38,6 +41,8 @@ export type Settings = {
   accent: string;
   wallpaperUrl?: string;
   font: string;
+  widgetStyle: WidgetStyle;
+  widgetCorner: WidgetCorner;
   clock: {
     enabled: boolean;
     x: number;
@@ -45,7 +50,7 @@ export type Settings = {
     use24Hour: boolean;
     showDate: boolean;
     weight: ClockWeight;
-    size: ClockSize;
+    size: WidgetSize;
     monitorKey: string;
   };
   dock: {
@@ -56,6 +61,7 @@ export type Settings = {
     showOpenApps: boolean;
     appBarMode: boolean;
     monitorKey: string;
+    size: WidgetSize;
     iconShape: IconShape;
     iconStyle: IconStyle;
     shortcuts: Shortcut[];
@@ -63,6 +69,7 @@ export type Settings = {
   search: {
     enabled: boolean;
     monitorKey: string;
+    size: WidgetSize;
     x: number | null;
     y: number | null;
   };
@@ -74,6 +81,7 @@ export type Settings = {
   calendar: {
     enabled: boolean;
     monitorKey: string;
+    size: WidgetSize;
     x: number | null;
     y: number | null;
   };
@@ -88,6 +96,8 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
   accent: '#6b8bff',
   font: 'Inter',
+  widgetStyle: 'glass',
+  widgetCorner: 'rounded',
   clock: {
     enabled: true,
     x: 80,
@@ -106,6 +116,7 @@ export const DEFAULT_SETTINGS: Settings = {
     showOpenApps: true,
     appBarMode: false,
     monitorKey: 'primary',
+    size: 'medium',
     iconShape: 'rounded',
     iconStyle: 'brand-glow',
     shortcuts: DEFAULT_SHORTCUTS
@@ -113,11 +124,12 @@ export const DEFAULT_SETTINGS: Settings = {
   search: {
     enabled: true,
     monitorKey: 'primary',
+    size: 'medium',
     x: null,
     y: null
   },
   weather: { enabled: true, city: 'New Delhi', unit: 'celsius' },
-  calendar: { enabled: true, monitorKey: 'primary', x: null, y: null }
+  calendar: { enabled: true, monitorKey: 'primary', size: 'medium', x: null, y: null }
 };
 
 export const settings = writable<Settings>(DEFAULT_SETTINGS);
