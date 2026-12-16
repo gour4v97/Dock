@@ -71,10 +71,12 @@
   $: autoHide = $settings.dock.autoHide;
   $: autoHideTaskbar = $settings.dock.autoHideTaskbar;
   $: showOpenApps = $settings.dock.showOpenApps;
+  $: appBarMode = $settings.dock.appBarMode;
+  $: activeAppBar = enabled && appBarMode;
   $: monitorKey = $settings.dock.monitorKey;
   $: iconShape = $settings.dock.iconShape;
   $: iconStyle = $settings.dock.iconStyle;
-  $: positionKey = `${shortcuts.length}:${openApps.length}:${monitorKey}`;
+  $: positionKey = `${shortcuts.length}:${openApps.length}:${monitorKey}:${activeAppBar}`;
 
   let autoHidden = false;
 
@@ -93,7 +95,12 @@
 
   $: if (ready && positionKey !== lastPositionKey) {
     lastPositionKey = positionKey;
-    void positionDock(shortcuts.length, monitorKey, openApps.length).then(syncHitRect);
+    void positionDock(
+      shortcuts.length,
+      monitorKey,
+      openApps.length,
+      activeAppBar
+    ).then(syncHitRect);
   }
 
   $: if (ready) {
@@ -476,7 +483,8 @@
       void positionDock(
         $settings.dock.shortcuts.length,
         $settings.dock.monitorKey,
-        openApps.length
+        openApps.length,
+        $settings.dock.enabled && $settings.dock.appBarMode
       ).then(syncHitRect);
     });
 
@@ -489,9 +497,10 @@
     await positionDock(
       $settings.dock.shortcuts.length,
       $settings.dock.monitorKey,
-      openApps.length
+      openApps.length,
+      $settings.dock.enabled && $settings.dock.appBarMode
     );
-    lastPositionKey = `${$settings.dock.shortcuts.length}:${openApps.length}:${$settings.dock.monitorKey}`;
+    lastPositionKey = `${$settings.dock.shortcuts.length}:${openApps.length}:${$settings.dock.monitorKey}:${$settings.dock.enabled && $settings.dock.appBarMode}`;
     syncHitRect();
 
     const rootObserver = new ResizeObserver(syncHitRect);
@@ -501,7 +510,8 @@
       await positionDock(
         $settings.dock.shortcuts.length,
         $settings.dock.monitorKey,
-        openApps.length
+        openApps.length,
+        $settings.dock.enabled && $settings.dock.appBarMode
       );
       syncHitRect();
     });

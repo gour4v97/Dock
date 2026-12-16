@@ -986,6 +986,24 @@
       </label>
     </div>
 
+    <div class="row">
+      <div class="label">
+        <span class="title">
+          Appbar mode
+          <span class="exp-badge">Experimental</span>
+        </span>
+        <span class="sub">Reserve bottom screen space so maximised windows stop above the dock</span>
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.dock.appBarMode}
+          on:change={(e) => patchDock({ appBarMode: e.currentTarget.checked })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
     <div class="row column">
       <div class="label">
         <span class="title">Icon shape</span>
@@ -1192,6 +1210,19 @@
   .row.column { flex-direction: column; align-items: stretch; }
 
   .title { display: block; font-size: 14.5px; font-weight: 600; }
+  .exp-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    vertical-align: middle;
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    color: var(--accent);
+  }
   .sub { display: block; margin-top: 3px; color: var(--text-faint); font-size: 12.5px; }
 
   .switch { position: relative; width: 46px; height: 28px; flex: none; }

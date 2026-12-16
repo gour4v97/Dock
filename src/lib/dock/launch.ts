@@ -1,4 +1,5 @@
 import { openUrl, openPath } from '@tauri-apps/plugin-opener';
+import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { Shortcut } from '../stores/settings';
 import {
@@ -26,7 +27,12 @@ export async function launchShortcut(shortcut: Shortcut) {
 }
 
 let positioningDock = false;
-let queuedDockArgs: { count: number; monitorKey: string; openCount: number } | null = null;
+let queuedDockArgs: {
+  count: number;
+  monitorKey: string;
+  openCount: number;
+  appBarMode: boolean;
+} | null = null;
 
 /**
  * Resize and position the dock using physical pixels.
@@ -35,10 +41,11 @@ let queuedDockArgs: { count: number; monitorKey: string; openCount: number } | n
 export async function positionDock(
   count: number,
   monitorKey = 'primary',
-  openCount = 0
+  openCount = 0,
+  appBarMode = false
 ) {
   if (positioningDock) {
-    queuedDockArgs = { count, monitorKey, openCount };
+    queuedDockArgs = { count, monitorKey, openCount, appBarMode };
     return;
   }
 
@@ -47,6 +54,7 @@ export async function positionDock(
     let currentCount = count;
     let currentMonitorKey = monitorKey;
     let currentOpenCount = openCount;
+    let currentAppBarMode = appBarMode;
 
     while (true) {
       queuedDockArgs = null;
@@ -81,16 +89,33 @@ export async function positionDock(
         const windowWidthPhysical = Math.round(windowWidthLogical * scale);
         const windowHeightPhysical = Math.round(windowHeightLogical * scale);
 
+        let reservedBottom: number | null = null;
+        try {
+          reservedBottom = await invoke<number | null>('set_dock_appbar', {
+            enabled: currentAppBarMode,
+            monitorX: monitor.position.x,
+            monitorY: monitor.position.y,
+            monitorWidth: monitor.size.width,
+            monitorHeight: monitor.size.height,
+            reservedHeight: Math.round(98 * scale)
+          });
+        } catch (error) {
+          console.error('Could not update AppBar reservation', error);
+        }
+
         const x = Math.round(
           monitor.position.x + (monitor.size.width - windowWidthPhysical) / 2
         );
 
-        const y = Math.round(
-          monitor.position.y +
-            monitor.size.height -
-            windowHeightPhysical -
-            DOCK_BOTTOM_MARGIN * scale
-        );
+        const y =
+          currentAppBarMode && typeof reservedBottom === 'number'
+            ? Math.round(reservedBottom - windowHeightPhysical - 4 * scale)
+            : Math.round(
+                monitor.position.y +
+                  monitor.size.height -
+                  windowHeightPhysical -
+                  DOCK_BOTTOM_MARGIN * scale
+              );
 
         await placeWindowPhysical(
           appWindow,
@@ -105,11 +130,13 @@ export async function positionDock(
         count: number;
         monitorKey: string;
         openCount: number;
+        appBarMode: boolean;
       } | null;
       if (!next) break;
       currentCount = next.count;
       currentMonitorKey = next.monitorKey;
       currentOpenCount = next.openCount;
+      currentAppBarMode = next.appBarMode;
     }
   } finally {
     positioningDock = false;

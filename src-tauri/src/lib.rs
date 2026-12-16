@@ -269,7 +269,12 @@ fn start_dock_click_through_watcher(app: tauri::AppHandle) {
             let inside_bar = pt.x >= left && pt.x < right && pt.y >= top && pt.y < bottom;
             let lbutton_down = unsafe { (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) != 0 };
 
-            let auto_hide_enabled = app.state::<DockAutoHide>().0.load(Ordering::Relaxed);
+            let appbar_active = app
+                .try_state::<taskbar::AppBarState>()
+                .map(|s| s.is_active())
+                .unwrap_or(false);
+            let auto_hide_enabled =
+                !appbar_active && app.state::<DockAutoHide>().0.load(Ordering::Relaxed);
             if auto_hide_enabled {
                 if last_max_check.elapsed() >= Duration::from_millis(300) {
                     has_maximized = has_maximized_window_on_monitor(&window);
@@ -345,6 +350,7 @@ pub fn run() {
         .manage(DockHitBounds::default())
         .manage(DockAutoHide::default())
         .manage(taskbar::TaskbarState::default())
+        .manage(taskbar::AppBarState::default())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -358,6 +364,7 @@ pub fn run() {
             running::toggle_window_focus,
             wallpaper::sample_wallpaper_accent,
             taskbar::set_taskbar_auto_hide,
+            taskbar::set_dock_appbar,
             set_vibrancy,
             set_dock_hit_rect,
             set_dock_auto_hide,
@@ -429,6 +436,7 @@ pub fn run() {
         .expect("error while building dock")
         .run(|app_handle, event| {
             if let tauri::RunEvent::Exit = event {
+                taskbar::remove_appbar_if_registered(app_handle);
                 taskbar::restore_taskbar_if_modified(app_handle);
             }
         });
