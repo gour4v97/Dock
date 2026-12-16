@@ -50,7 +50,7 @@ These are from reading the code. Each is a strong suspect; P0 confirms with numb
   - Use WebView2 DevTools (right-click, Inspect, or enable devtools in dev) → Performance tab, record a 5 s hover over the dock; note the frame rate and the longest tasks.
   - Done when: `docs/PERF_LOG.md` has a "Baseline" table with those numbers.
   - Commit: `docs(perf): baseline measurements`
-- [ ] **P1. Delete the cursor polling thread.** The loop in `lib.rs` (about lines 205–310) goes away completely. It only exists to toggle click-through, reveal the auto-hidden dock and track the foreground window; each of those gets an event-driven replacement.
+- [x] **P1. Delete the cursor polling thread.** The loop in `lib.rs` (about lines 205–310) goes away completely. It only exists to toggle click-through, reveal the auto-hidden dock and track the foreground window; each of those gets an event-driven replacement.
   - **Click-through without reading the cursor:** shape the dock window with `SetWindowRgn` (rounded rect) to the bar rectangle that `set_dock_hit_rect` already sends. Anything outside the region is not part of the window, so Windows sends those clicks to the app behind. No `set_ignore_cursor_events`, no `GetCursorPos`.
   - **Magnification headroom:** the region includes a small headroom above the bar. If more is needed, the dock page sends `mouseenter` / `mouseleave` (the bar is inside the region, so the webview receives them) and a command grows or shrinks the region.
   - **Auto-hide reveal:** while hidden, keep a thin strip (about 4–6 px) at the screen edge inside the region and slide the bar out of view; `mouseenter` on that strip reveals the dock, `mouseleave` with a short delay hides it again. No cursor reads.

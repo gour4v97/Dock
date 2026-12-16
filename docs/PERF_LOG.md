@@ -60,3 +60,29 @@ Measured on commit `d68d80f` (`feat/v2-perf` / `feat/phase-e`) with default sett
 1. **RAM is 2.6×–3.1× over target** (`647 MB` WS / `285 MB` Private idle; `771 MB` WS / `394 MB` Private with Studio open) almost entirely because **4 always-on widget renderers** (`main`, `dock`, `search`, `calendar`) plus the GPU process stay resident in memory (confirming **P3**).
 2. **`dock.exe` burns `1.72 s` of CPU per minute completely idle** (`2.86%` of a core continuously) from the 16–25 ms cursor polling thread hitting Win32/Tauri UI getters nonstop (confirming **P1 / P2**).
 3. **WebView2 hover CPU jumps 23×** (`0.57%` → `13.15%` single-core) during spring magnification while re-assigning reactive arrays and triggering `UpdateLayoutTree` / `Paint` passes (confirming **P4 / P5**).
+
+---
+
+## P1 — Delete Cursor Polling Thread (`SetWindowRgn` + Event-Driven Reveal)
+
+Replaced the 16–25 ms cursor polling thread (`start_dock_click_through_watcher`) with Win32 `SetWindowRgn` rounded-bar region clipping, DOM `mouseenter`/`mouseleave` hover headroom & 6 px auto-hide reveal strip, and kernel-blocking `SetWinEventHook` / `WM_DISPLAYCHANGE` listeners.
+
+### Before vs After (60 s Idle & 5.5 s Hover, Studio Hidden to Tray)
+
+| Metric | P0 Baseline | P1 After | Change |
+|---|---:|---:|---|
+| `dock.exe` idle CPU (60 s) | `1.719 s` (**0.239%** machine / `2.86%` 1-core) | `0.219 s` (**0.030%** machine / `0.36%` 1-core) | **−87.3%** (reads **0%** in Task Manager) |
+| `dock.exe` hover CPU (5.5 s sweep) | `0.344 s` (**0.438%** machine / `5.26%` 1-core) | `0.047 s` (**0.061%** machine / `0.73%` 1-core) | **−86.1%** |
+| Total Working Set RAM (idle end) | `647.26 MB` (`dock.exe`: `47.71 MB`) | `632.15 MB` (`dock.exe`: `38.27 MB`) | −15.1 MB |
+| Total Private Memory (idle end) | `285.37 MB` | `273.16 MB` | −12.2 MB |
+| Dock hover FPS (`dock.html`) | `144.0 fps` (avg `6.94 ms`, max `7.60 ms`) | `144.1 fps` (avg `6.94 ms`, max `7.20 ms`, `0` dropped > 20 ms) | Steady |
+| Cursor polling loops in `lib.rs` | `1` (40–60 Hz `thread::sleep`) | **0** | Removed |
+
+### Region & Click-Through Verification (`WindowFromPoint` at 125% DPI)
+
+- Dock window physical rect (`dock bar`): `863 × 170` (`529,893..1392,1063`)
+- Visible bar region (`GetWindowRgnBox`, `COMPLEXREGION`): `41,50..823,166` (tight rounded rect around the bar)
+- Auto-hide strip region (`GetWindowRgnBox`, `SIMPLEREGION`): `y = bottom - 8..bottom` (`6 px` logical bottom edge strip)
+- Hit-test above bar (`top + 10`) & left margin (`left + 10`): hits underlying IDE/taskbar (`emptyHitsDock: false`)
+- Hit-test on bar (`bottom - 30`): hits Dock WebView2 renderer child HWND (`Chrome_RenderWidgetHostHWND`)
+- Residual `0.219 s` `dock.exe` idle CPU comes from the remaining 2 s `running.rs` poll (addressed in **P6**).

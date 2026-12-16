@@ -35,17 +35,51 @@
   let lastPositionKey = '';
   let rootEl: HTMLElement | null = null;
   let barEl: HTMLElement | null = null;
+  let barLeft = 0;
+  let barWidth = 0;
+  let barHover = false;
+  let stripHover = false;
+  let dockHoveredSent = false;
+  let leaveTimer: number | undefined;
 
   function syncHitRect() {
     if (!barEl) return;
-    const rect = barEl.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
+    const width = barEl.offsetWidth;
+    const height = barEl.offsetHeight;
+    if (width <= 0 || height <= 0) return;
+    barLeft = barEl.offsetLeft;
+    barWidth = width;
     void invoke('set_dock_hit_rect', {
-      x: rect.left,
-      y: rect.top,
-      width: rect.width,
-      height: rect.height
+      x: barEl.offsetLeft,
+      y: barEl.offsetTop,
+      width,
+      height,
+      corner: $settings.widgetCorner ?? 'rounded'
     });
+  }
+
+  function sendDockHovered(next: boolean) {
+    if (dockHoveredSent === next) return;
+    dockHoveredSent = next;
+    void invoke('set_dock_hovered', { hovered: next });
+  }
+
+  function updateDockHoverState() {
+    const active = barHover || stripHover || dragIndex !== null;
+    if (active) {
+      if (leaveTimer) {
+        clearTimeout(leaveTimer);
+        leaveTimer = undefined;
+      }
+      sendDockHovered(true);
+    } else if (dockHoveredSent && !leaveTimer) {
+      leaveTimer = window.setTimeout(() => {
+        leaveTimer = undefined;
+        if (!barHover && !stripHover && dragIndex === null) {
+          sendDockHovered(false);
+        }
+      }, 220);
+    }
   }
 
   function trackBar(node: HTMLElement) {
@@ -72,9 +106,14 @@
   $: monitorKey = $settings.dock.monitorKey;
   $: dockSize = $settings.dock.size ?? 'medium';
   $: metrics = getDockMetrics(dockSize);
+  $: widgetCorner = $settings.widgetCorner ?? 'rounded';
   $: iconShape = $settings.dock.iconShape;
   $: iconStyle = $settings.dock.iconStyle;
   $: positionKey = `${shortcuts.length}:${openApps.length}:${monitorKey}:${activeAppBar}:${dockSize}`;
+
+  $: if (ready && widgetCorner) {
+    syncHitRect();
+  }
 
   let autoHidden = false;
 
@@ -499,14 +538,16 @@
 
     const appWindow = getCurrentWindow();
 
+    const initOpen = openApps.length;
+    const initKey = `${$settings.dock.shortcuts.length}:${initOpen}:${$settings.dock.monitorKey}:${$settings.dock.enabled && $settings.dock.appBarMode}:${$settings.dock.size ?? 'medium'}`;
     await positionDock(
       $settings.dock.shortcuts.length,
       $settings.dock.monitorKey,
-      openApps.length,
+      initOpen,
       $settings.dock.enabled && $settings.dock.appBarMode,
       $settings.dock.size
     );
-    lastPositionKey = `${$settings.dock.shortcuts.length}:${openApps.length}:${$settings.dock.monitorKey}:${$settings.dock.enabled && $settings.dock.appBarMode}:${$settings.dock.size ?? 'medium'}`;
+    lastPositionKey = initKey;
     syncHitRect();
 
     const rootObserver = new ResizeObserver(syncHitRect);
@@ -527,6 +568,7 @@
 
     return () => {
       if (springFrame !== null) cancelAnimationFrame(springFrame);
+      if (leaveTimer) clearTimeout(leaveTimer);
       unlistenRunning();
       unlistenAutoHide();
       unlistenDisplays();
@@ -537,6 +579,22 @@
 </script>
 
 <main class="dock-root" bind:this={rootEl}>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="reveal-strip"
+    class:active={autoHidden || dockHoveredSent}
+    style="left: {barLeft}px; width: {barWidth}px"
+    aria-hidden="true"
+    on:mouseenter={() => {
+      stripHover = true;
+      updateDockHoverState();
+    }}
+    on:mouseleave={() => {
+      stripHover = false;
+      updateDockHoverState();
+    }}
+  ></div>
+
   <nav
     class="bar surface"
     class:auto-hidden={autoHidden}
@@ -544,6 +602,14 @@
     data-icon-style={iconStyle}
     use:trackBar
     style="gap: {metrics.gap}px; padding: {metrics.padding}px"
+    on:mouseenter={() => {
+      barHover = true;
+      updateDockHoverState();
+    }}
+    on:mouseleave={() => {
+      barHover = false;
+      updateDockHoverState();
+    }}
   >
     {#if shortcuts.length || openApps.length}
       <div
@@ -564,12 +630,14 @@
             on:dragstart={() => {
               dragIndex = i;
               clearWaveHover();
+              updateDockHoverState();
             }}
             on:dragover|preventDefault={() => (overIndex = i)}
             on:drop|preventDefault={() => dropAt(i)}
             on:dragend={() => {
               dragIndex = null;
               overIndex = null;
+              updateDockHoverState();
             }}
             on:click|capture={swallowClickAfterDrag}
           >
@@ -642,6 +710,7 @@
 
 <style>
   .dock-root {
+    position: relative;
     width: 100vw;
     height: 100vh;
     padding-bottom: 6px;
@@ -649,9 +718,26 @@
     display: grid;
     place-items: end center;
     background: transparent;
+    pointer-events: none;
+  }
+
+  .reveal-strip {
+    position: fixed;
+    bottom: 0;
+    height: 6px;
+    pointer-events: none;
+    background: transparent;
+    z-index: 0;
+  }
+  .reveal-strip.active {
+    pointer-events: auto;
+    background: rgba(0, 0, 0, 0.01);
   }
 
   .bar {
+    position: relative;
+    z-index: 1;
+    pointer-events: auto;
     display: flex;
     align-items: flex-end;
     border-radius: var(--widget-radius-lg, 24px);
