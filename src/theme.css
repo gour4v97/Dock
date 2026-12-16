@@ -28,3 +28,34 @@ button, input, select {
   opacity: var(--opacity, 1);
   user-select: none;
 }
+
+/* Dock icon shapes */
+[data-icon-shape='rounded'] { --icon-radius: 16px; }
+[data-icon-shape='squircle'] { --icon-radius: 21px; }
+[data-icon-shape='circle'] { --icon-radius: 999px; }
+[data-icon-shape='sharp'] { --icon-radius: 4px; }
+
+/* Dock hover label pill */
+.dock-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%) translateY(4px) scale(0.96);
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(12, 16, 26, 0.92);
+  color: #eef4ff;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.14s ease, transform 0.14s ease, bottom 0.16s ease;
+  z-index: 10;
+}

@@ -1,4 +1,5 @@
 mod icons;
+mod running;
 
 use std::sync::Mutex;
 use tauri::{
@@ -154,6 +155,11 @@ fn open_settings(app: &tauri::AppHandle) {
         .build();
 }
 
+#[tauri::command]
+fn open_settings_window(app: tauri::AppHandle) {
+    open_settings(&app);
+}
+
 fn toggle_dock(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("dock") {
         if window.is_visible().unwrap_or(false) {
@@ -175,8 +181,11 @@ pub fn run() {
             icons::extract_icon_data_url,
             icons::read_file_data_url,
             icons::fetch_favicon_data_url,
+            running::get_running_apps,
+            running::resolve_shortcut_exe_hints,
             set_vibrancy,
-            set_dock_hit_rect
+            set_dock_hit_rect,
+            open_settings_window
         ])
         .setup(|app| {
             let settings_item =
@@ -203,6 +212,8 @@ pub fn run() {
 
             #[cfg(target_os = "windows")]
             start_dock_click_through_watcher(app.handle().clone());
+
+            running::start_running_apps_watcher(app.handle().clone());
 
             TrayIconBuilder::new()
                 .menu(&menu)

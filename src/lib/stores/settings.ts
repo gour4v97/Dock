@@ -12,6 +12,8 @@ import { DEFAULT_SHORTCUTS } from '../dock/defaults';
 import { faviconUrlFor } from '../dock/icons';
 
 export type ShortcutKind = 'url' | 'app';
+export type IconShape = 'rounded' | 'squircle' | 'circle' | 'sharp';
+export type IconStyle = 'brand-glow' | 'frosted' | 'neon-ring' | 'mono' | 'classic';
 
 export type Shortcut = {
   id: string;
@@ -19,6 +21,7 @@ export type Shortcut = {
   kind: ShortcutKind;
   target: string; // https://... for url, absolute .exe/file path for app
   color: string; // tile background when there is no icon image
+  brandColor?: string; // dominant colour extracted from iconUrl and cached
   iconUrl?: string; // optional image (data URL or https)
 };
 
@@ -38,6 +41,8 @@ export type Settings = {
     enabled: boolean;
     magnify: boolean;
     monitorKey: string;
+    iconShape: IconShape;
+    iconStyle: IconStyle;
     shortcuts: Shortcut[];
   };
   search: {
@@ -75,6 +80,8 @@ export const DEFAULT_SETTINGS: Settings = {
     enabled: true,
     magnify: true,
     monitorKey: 'primary',
+    iconShape: 'rounded',
+    iconStyle: 'brand-glow',
     shortcuts: DEFAULT_SHORTCUTS
   },
   search: {

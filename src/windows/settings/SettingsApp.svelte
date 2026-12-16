@@ -15,12 +15,19 @@
     moveShortcutTo,
     DEFAULT_SETTINGS
   } from '../../lib/stores/settings';
-  import type { Shortcut, ShortcutKind } from '../../lib/stores/settings';
+  import type {
+    IconShape,
+    IconStyle,
+    Shortcut,
+    ShortcutKind
+  } from '../../lib/stores/settings';
   import { open, confirm } from '@tauri-apps/plugin-dialog';
   import { getMonitorOptions, type MonitorOption } from '../../lib/system/monitors';
   import {
+    buildAppShortcutInput,
     cacheFavicon,
     extractAppIcon,
+    extractDominantColor,
     iconUrlForPickedFile
   } from '../../lib/dock/icons';
   import { applyTheme, FONT_OPTIONS } from '../../lib/theme/theme';
@@ -29,6 +36,21 @@
   $: applyTheme($settings);
 
   const accents = ['#6b8bff', '#8a7dff', '#4fd1c5', '#ff8a7d', '#ffd166', '#ffffff'];
+
+  const ICON_SHAPES: { id: IconShape; label: string }[] = [
+    { id: 'rounded', label: 'Rounded' },
+    { id: 'squircle', label: 'Squircle' },
+    { id: 'circle', label: 'Circle' },
+    { id: 'sharp', label: 'Sharp' }
+  ];
+
+  const ICON_STYLES: { id: IconStyle; label: string }[] = [
+    { id: 'brand-glow', label: 'Brand glow' },
+    { id: 'frosted', label: 'Frosted' },
+    { id: 'neon-ring', label: 'Neon ring' },
+    { id: 'mono', label: 'Mono' },
+    { id: 'classic', label: 'Classic' }
+  ];
 
   let newLabel = '';
   let newUrl = '';
@@ -47,6 +69,8 @@
   let editKind: ShortcutKind = 'url';
   let editColor = '#6b8bff';
   let editIconUrl: string | undefined = undefined;
+  let editOriginalIconUrl: string | undefined = undefined;
+  let editOriginalBrandColor: string | undefined = undefined;
   let editIconReplaced = false;
 
   // Drag-to-reorder state
@@ -86,11 +110,14 @@
     let target = newUrl.trim();
     if (!label || !target) return;
     target = normaliseUrl(target);
+    const iconUrl = await cacheFavicon(target);
+    const brandColor = iconUrl ? await extractDominantColor(iconUrl) : undefined;
     addShortcut({
       label,
       kind: 'url',
       target,
-      iconUrl: await cacheFavicon(target)
+      iconUrl,
+      brandColor
     });
     newLabel = '';
     newUrl = '';
@@ -104,27 +131,7 @@
     });
 
     if (typeof picked !== 'string') return;
-
-    const name =
-      picked
-        .split(/[\\/]/)
-        .pop()
-        ?.replace(/\.(exe|lnk|bat|cmd)$/i, '') ?? 'App';
-
-    let iconUrl: string | undefined;
-
-    try {
-      iconUrl = await iconUrlForPickedFile(picked);
-    } catch (error) {
-      console.error('Could not extract app icon', error);
-    }
-
-    addShortcut({
-      label: name,
-      kind: 'app',
-      target: picked,
-      iconUrl
-    });
+    addShortcut(await buildAppShortcutInput(picked));
   }
 
   function openEdit(s: Shortcut) {
@@ -135,6 +142,8 @@
     editKind = s.kind;
     editColor = s.color;
     editIconUrl = s.iconUrl;
+    editOriginalIconUrl = s.iconUrl;
+    editOriginalBrandColor = s.brandColor;
     editIconReplaced = false;
   }
 
@@ -199,12 +208,18 @@
           ? await cacheFavicon(target)
           : await extractAppIcon(target);
     }
+    const brandColor = !iconUrl
+      ? undefined
+      : iconUrl === editOriginalIconUrl
+        ? editOriginalBrandColor
+        : await extractDominantColor(iconUrl);
     updateShortcut(editingId, {
       label,
       target,
       kind: editKind,
       color: editColor,
-      iconUrl
+      iconUrl,
+      brandColor
     });
     closeEdit();
   }
@@ -623,6 +638,47 @@
 
     <div class="row column">
       <div class="label">
+        <span class="title">Icon shape</span>
+        <span class="sub">Tile corner style (updates live in the dock)</span>
+      </div>
+      <div class="option-grid shapes">
+        {#each ICON_SHAPES as shape (shape.id)}
+          <button
+            class="option-card"
+            class:active={$settings.dock.iconShape === shape.id}
+            data-icon-shape={shape.id}
+            on:click={() => patchDock({ iconShape: shape.id })}
+          >
+            <span class="option-preview shape-preview"></span>
+            <span class="option-label">{shape.label}</span>
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="row column">
+      <div class="label">
+        <span class="title">Icon style</span>
+        <span class="sub">Tile surface and brand glow (updates live in the dock)</span>
+      </div>
+      <div class="option-grid styles">
+        {#each ICON_STYLES as styleOpt (styleOpt.id)}
+          <button
+            class="option-card"
+            class:active={$settings.dock.iconStyle === styleOpt.id}
+            data-icon-shape={$settings.dock.iconShape}
+            data-preview-style={styleOpt.id}
+            on:click={() => patchDock({ iconStyle: styleOpt.id })}
+          >
+            <span class="option-preview style-preview">A</span>
+            <span class="option-label">{styleOpt.label}</span>
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="row column">
+      <div class="label">
         <span class="title">Shortcuts</span>
         <span class="sub">Drag a shortcut to reorder it</span>
       </div>
@@ -877,6 +933,82 @@
     cursor: pointer;
   }
   .swatch.active { border-color: var(--text); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); }
+
+  .option-grid {
+    display: grid;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .option-grid.shapes { grid-template-columns: repeat(4, 1fr); }
+  .option-grid.styles { grid-template-columns: repeat(3, 1fr); }
+
+  .option-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 6px;
+    border-radius: 12px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--field);
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color 0.14s, background 0.14s;
+  }
+  .option-card:hover { background: var(--control-hover); }
+  .option-card.active {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, var(--field));
+  }
+
+  .option-preview {
+    width: 28px;
+    height: 28px;
+    border-radius: calc(var(--icon-radius, 16px) * 0.5);
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 800;
+    color: #fff;
+  }
+  .shape-preview {
+    background: color-mix(in srgb, var(--accent) 70%, #1e293b);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+  }
+  [data-preview-style='brand-glow'] .style-preview {
+    border: 1px solid color-mix(in srgb, var(--accent) 55%, rgba(255, 255, 255, 0.2));
+    background: linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--accent) 42%, rgba(22, 28, 42, 0.88)),
+      color-mix(in srgb, var(--accent) 20%, rgba(10, 14, 22, 0.92))
+    );
+    box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  [data-preview-style='frosted'] .style-preview {
+    border: 1px solid var(--surface-border);
+    background: var(--control);
+    color: var(--text);
+  }
+  [data-preview-style='neon-ring'] .style-preview {
+    border: 2px solid var(--accent);
+    background: rgba(10, 14, 22, 0.85);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent);
+  }
+  [data-preview-style='mono'] .style-preview {
+    border: 1px solid var(--surface-border);
+    background: rgba(148, 163, 184, 0.22);
+    color: var(--text);
+  }
+  [data-preview-style='classic'] .style-preview {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .option-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .option-card.active .option-label { color: var(--text); }
 
   .shortcut-list {
     list-style: none;

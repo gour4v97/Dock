@@ -46,4 +46,6 @@ export function applyTheme(s: Settings) {
   r.setProperty('--field', dark ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.7)');
   r.setProperty('--settings-bg', dark ? '#0a0d14' : '#f4f6fb');
   document.documentElement.dataset.theme = s.theme;
+  document.documentElement.dataset.iconShape = s.dock.iconShape ?? 'rounded';
+  document.documentElement.dataset.iconStyle = s.dock.iconStyle ?? 'brand-glow';
 }

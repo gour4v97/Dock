@@ -2,12 +2,33 @@
   import { onMount, tick } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
+  import { open } from '@tauri-apps/plugin-dialog';
   import DockItem from './DockItem.svelte';
-  import { settings, initSettings, updateShortcut, reorderShortcuts } from '../../lib/stores/settings';
+  import {
+    settings,
+    initSettings,
+    addShortcut,
+    updateShortcut,
+    reorderShortcuts,
+    type Shortcut
+  } from '../../lib/stores/settings';
   import { positionDock } from '../../lib/dock/launch';
-  import { cacheFavicon, extractAppIcon } from '../../lib/dock/icons';
+  import {
+    buildAppShortcutInput,
+    cacheFavicon,
+    extractAppIcon,
+    extractDominantColor
+  } from '../../lib/dock/icons';
   import { applyTheme } from '../../lib/theme/theme';
-  import { DOCK_GAP, DOCK_PADDING } from '../../lib/config/paths';
+  import {
+    DOCK_GAP,
+    DOCK_ITEM_SIZE,
+    DOCK_PADDING,
+    DOCK_UTIL_GAP,
+    DOCK_UTIL_SIZE,
+    RUNNING_APPS_EVENT
+  } from '../../lib/config/paths';
 
   $: applyTheme($settings);
 
@@ -45,15 +66,11 @@
   $: enabled = $settings.dock.enabled;
   $: magnify = $settings.dock.magnify;
   $: monitorKey = $settings.dock.monitorKey;
+  $: iconShape = $settings.dock.iconShape;
+  $: iconStyle = $settings.dock.iconStyle;
   $: positionKey = `${shortcuts.length}:${monitorKey}`;
 
   $: if (ready) void invoke('set_vibrancy', { theme: $settings.theme });
-
-  $: shortcuts = $settings.dock.shortcuts;
-  $: enabled = $settings.dock.enabled;
-  $: magnify = $settings.dock.magnify;
-  $: monitorKey = $settings.dock.monitorKey;
-  $: positionKey = `${shortcuts.length}:${monitorKey}`;
 
   $: if (ready && positionKey !== lastPositionKey) {
     lastPositionKey = positionKey;
@@ -72,30 +89,50 @@
 
   const hydratingIcons = new Set<string>();
   const failedIcons = new Set<string>();
+  const hydratingBrandColors = new Set<string>();
+  const failedBrandColors = new Set<string>();
 
   async function hydrateMissingIcons(list: typeof shortcuts) {
     for (const s of list) {
       const key = `${s.id}:${s.kind}:${s.target}`;
-      if (hydratingIcons.has(key) || failedIcons.has(key)) continue;
+      const missingIcon =
+        (s.kind === 'url' && !s.iconUrl?.startsWith('data:')) ||
+        (s.kind === 'app' && !s.iconUrl);
 
-      if (s.kind === 'url' && !s.iconUrl?.startsWith('data:')) {
+      if (missingIcon && !hydratingIcons.has(key) && !failedIcons.has(key)) {
         hydratingIcons.add(key);
-        const data = await cacheFavicon(s.target);
+        const data =
+          s.kind === 'url'
+            ? await cacheFavicon(s.target)
+            : await extractAppIcon(s.target);
         hydratingIcons.delete(key);
+
         if (data?.startsWith('data:')) {
-          updateShortcut(s.id, { iconUrl: data });
-        } else {
-          failedIcons.add(key);
-          if (!s.iconUrl && data) updateShortcut(s.id, { iconUrl: data });
+          const brandColor = await extractDominantColor(data);
+          updateShortcut(s.id, { iconUrl: data, brandColor });
+          continue;
         }
-      } else if (s.kind === 'app' && !s.iconUrl) {
-        hydratingIcons.add(key);
-        const data = await extractAppIcon(s.target);
-        hydratingIcons.delete(key);
-        if (data) {
+
+        failedIcons.add(key);
+        if (s.kind === 'url' && !s.iconUrl && data) {
           updateShortcut(s.id, { iconUrl: data });
+        }
+        continue;
+      }
+
+      if (s.iconUrl && !s.brandColor) {
+        const brandKey = `${s.id}:${s.iconUrl}`;
+        if (hydratingBrandColors.has(brandKey) || failedBrandColors.has(brandKey)) {
+          continue;
+        }
+        hydratingBrandColors.add(brandKey);
+        const brandColor = await extractDominantColor(s.iconUrl);
+        hydratingBrandColors.delete(brandKey);
+
+        if (brandColor) {
+          updateShortcut(s.id, { brandColor });
         } else {
-          failedIcons.add(key);
+          failedBrandColors.add(brandKey);
         }
       }
     }
@@ -104,6 +141,104 @@
   let dragIndex: number | null = null;
   let overIndex: number | null = null;
   let lastDropAt = 0;
+
+  const WAVE_MAX_SCALE = 1.26;
+  const WAVE_RADIUS = (DOCK_ITEM_SIZE + DOCK_GAP) * 2.2;
+  const SPRING_STIFFNESS = 280;
+  const SPRING_DAMPING = 22;
+
+  let scales: number[] = [];
+  let velocities: number[] = [];
+  let targetScales: number[] = [];
+  let pointerX: number | null = null;
+  let springFrame: number | null = null;
+  let lastSpringTime = 0;
+
+  function syncScaleArrays(count: number) {
+    if (scales.length === count) return;
+    scales = Array.from({ length: count }, (_, i) => scales[i] ?? 1);
+    velocities = Array.from({ length: count }, (_, i) => velocities[i] ?? 0);
+    targetScales = Array.from({ length: count }, () => 1);
+  }
+
+  $: syncScaleArrays(shortcuts.length);
+  $: if (!magnify && pointerX !== null) {
+    pointerX = null;
+    updateWaveTargets();
+  }
+
+  function stepSpring(now: number) {
+    const dt = lastSpringTime ? Math.min(0.032, (now - lastSpringTime) / 1000) : 0.016;
+    lastSpringTime = now;
+
+    let active = false;
+    const nextScales = [...scales];
+
+    for (let i = 0; i < nextScales.length; i++) {
+      const target = targetScales[i] ?? 1;
+      let s = nextScales[i] ?? 1;
+      let v = velocities[i] ?? 0;
+
+      const force = (target - s) * SPRING_STIFFNESS;
+      v = (v + force * dt) * Math.max(0, 1 - SPRING_DAMPING * dt);
+      s += v * dt;
+
+      if (Math.abs(target - s) < 0.0005 && Math.abs(v) < 0.0005) {
+        s = target;
+        v = 0;
+      } else {
+        active = true;
+      }
+
+      nextScales[i] = s;
+      velocities[i] = v;
+    }
+
+    scales = nextScales;
+
+    if (active) {
+      springFrame = requestAnimationFrame(stepSpring);
+    } else {
+      springFrame = null;
+      lastSpringTime = 0;
+    }
+  }
+
+  function ensureSpringRunning() {
+    if (springFrame !== null) return;
+    lastSpringTime = 0;
+    springFrame = requestAnimationFrame(stepSpring);
+  }
+
+  function updateWaveTargets() {
+    const count = shortcuts.length;
+    if (!magnify || dragIndex !== null || pointerX === null) {
+      targetScales = Array.from({ length: count }, () => 1);
+    } else {
+      const step = DOCK_ITEM_SIZE + DOCK_GAP;
+      targetScales = Array.from({ length: count }, (_, i) => {
+        const center = i * step + DOCK_ITEM_SIZE / 2;
+        const dist = Math.abs(pointerX! - center);
+        if (dist >= WAVE_RADIUS) return 1;
+        const falloff = 0.5 * (1 + Math.cos((Math.PI * dist) / WAVE_RADIUS));
+        return 1 + (WAVE_MAX_SCALE - 1) * falloff;
+      });
+    }
+    ensureSpringRunning();
+  }
+
+  function onSlotsMouseMove(event: MouseEvent) {
+    if (!magnify || dragIndex !== null) return;
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    pointerX = event.clientX - rect.left;
+    updateWaveTargets();
+  }
+
+  function clearWaveHover() {
+    if (pointerX === null) return;
+    pointerX = null;
+    updateWaveTargets();
+  }
 
   function dropAt(index: number) {
     if (dragIndex === null) return;
@@ -121,9 +256,111 @@
     }
   }
 
+  type RunningAppsSnapshot = {
+    exePaths: string[];
+    exeNames: string[];
+  };
+
+  let runningExePaths = new Set<string>();
+  let runningExeNames = new Set<string>();
+  let lnkHintsCache: Record<string, string[]> = {};
+  const pendingLnkPaths = new Set<string>();
+
+  function applyRunningSnapshot(snapshot: RunningAppsSnapshot) {
+    runningExePaths = new Set(snapshot.exePaths);
+    runningExeNames = new Set(snapshot.exeNames);
+  }
+
+  function stemOf(path: string): string {
+    const file = path.split('\\').pop() ?? '';
+    return file.replace(/\.(exe|lnk|bat|cmd)$/i, '').toLowerCase();
+  }
+
+  async function resolveMissingLnkHints(list: Shortcut[]) {
+    const missing = list
+      .filter(
+        (s) =>
+          s.kind === 'app' &&
+          s.target.trim().replace(/^"|"$/g, '').toLowerCase().endsWith('.lnk') &&
+          !(s.target in lnkHintsCache) &&
+          !pendingLnkPaths.has(s.target)
+      )
+      .map((s) => s.target);
+
+    if (!missing.length) return;
+    for (const p of missing) pendingLnkPaths.add(p);
+
+    try {
+      const resolved = await invoke<Record<string, string[]>>('resolve_shortcut_exe_hints', {
+        paths: missing
+      });
+      const next = { ...lnkHintsCache };
+      for (const p of missing) {
+        next[p] = resolved[p] ?? [];
+      }
+      lnkHintsCache = next;
+    } catch (error) {
+      console.error('Could not resolve shortcut targets', error);
+    } finally {
+      for (const p of missing) pendingLnkPaths.delete(p);
+    }
+  }
+
+  function isShortcutRunning(
+    shortcut: Shortcut,
+    paths: Set<string>,
+    names: Set<string>,
+    lnkHints: Record<string, string[]>
+  ): boolean {
+    if (shortcut.kind !== 'app') return false;
+    const clean = shortcut.target.trim().replace(/^"|"$/g, '').replace(/\//g, '\\').toLowerCase();
+    if (!clean) return false;
+
+    if (clean.endsWith('.exe')) {
+      return paths.has(clean) || names.has(stemOf(clean));
+    }
+
+    if (clean.endsWith('.lnk')) {
+      const hints = lnkHints[shortcut.target] ?? [];
+      if (hints.some((h) => paths.has(h) || names.has(h))) {
+        return true;
+      }
+      return names.has(stemOf(clean));
+    }
+
+    return names.has(stemOf(clean));
+  }
+
+  $: if (ready) {
+    void resolveMissingLnkHints(shortcuts);
+  }
+
+  function openSettingsWindow() {
+    void invoke('open_settings_window');
+  }
+
+  async function addAppFromDock() {
+    const picked = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: 'Programs', extensions: ['exe', 'lnk', 'bat', 'cmd'] }]
+    });
+    if (typeof picked !== 'string') return;
+    addShortcut(await buildAppShortcutInput(picked));
+  }
+
   onMount(async () => {
     await initSettings();
     void hydrateMissingIcons($settings.dock.shortcuts);
+    void resolveMissingLnkHints($settings.dock.shortcuts);
+
+    const unlistenRunning = await listen<RunningAppsSnapshot>(RUNNING_APPS_EVENT, (event) => {
+      applyRunningSnapshot(event.payload);
+    });
+
+    void invoke<RunningAppsSnapshot>('get_running_apps')
+      .then(applyRunningSnapshot)
+      .catch((error) => console.error('Could not query running apps', error));
 
     const appWindow = getCurrentWindow();
 
@@ -141,6 +378,8 @@
     ready = true;
 
     return () => {
+      if (springFrame !== null) cancelAnimationFrame(springFrame);
+      unlistenRunning();
       rootObserver.disconnect();
       unlistenScale();
     };
@@ -148,32 +387,88 @@
 </script>
 
 <main class="dock-root" bind:this={rootEl}>
-  {#if shortcuts.length}
-    <nav class="bar surface" use:trackBar style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px">
-      {#each shortcuts as shortcut, i (shortcut.id)}
-        <!-- Capture-phase guard suppresses accidental click after mouse drag-drop; keyboard users activate the inner button directly -->
-        <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-        <div
-          class="slot"
-          class:dragging={dragIndex === i}
-          class:over={overIndex === i && dragIndex !== i}
-          draggable="true"
-          on:dragstart={() => (dragIndex = i)}
-          on:dragover|preventDefault={() => (overIndex = i)}
-          on:drop|preventDefault={() => dropAt(i)}
-          on:dragend={() => {
-            dragIndex = null;
-            overIndex = null;
-          }}
-          on:click|capture={swallowClickAfterDrag}
+  <nav
+    class="bar surface"
+    data-icon-shape={iconShape}
+    data-icon-style={iconStyle}
+    use:trackBar
+    style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px"
+  >
+    {#if shortcuts.length}
+      <div
+        class="slots"
+        role="presentation"
+        style="gap: {DOCK_GAP}px"
+        on:mousemove={onSlotsMouseMove}
+        on:mouseleave={clearWaveHover}
+      >
+        {#each shortcuts as shortcut, i (shortcut.id)}
+          <!-- Capture-phase guard suppresses accidental click after mouse drag-drop; keyboard users activate the inner button directly -->
+          <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+          <div
+            class="slot"
+            class:dragging={dragIndex === i}
+            class:over={overIndex === i && dragIndex !== i}
+            draggable="true"
+            on:dragstart={() => {
+              dragIndex = i;
+              clearWaveHover();
+            }}
+            on:dragover|preventDefault={() => (overIndex = i)}
+            on:drop|preventDefault={() => dropAt(i)}
+            on:dragend={() => {
+              dragIndex = null;
+              overIndex = null;
+            }}
+            on:click|capture={swallowClickAfterDrag}
+          >
+            <DockItem
+              {shortcut}
+              {magnify}
+              scale={scales[i] ?? 1}
+              running={isShortcutRunning(shortcut, runningExePaths, runningExeNames, lnkHintsCache)}
+            />
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <span class="empty-label">Add apps</span>
+    {/if}
+
+    <span class="divider" aria-hidden="true"></span>
+
+    <div
+      class="utility-group"
+      style="gap: {DOCK_UTIL_GAP}px; --tile-size: {DOCK_ITEM_SIZE}px; --util-size: {DOCK_UTIL_SIZE}px"
+    >
+      <div class="util-wrap">
+        <button
+          class="util-btn"
+          aria-label="Open dock settings"
+          on:click={openSettingsWindow}
         >
-          <DockItem {shortcut} {magnify} />
-        </div>
-      {/each}
-    </nav>
-  {:else}
-    <nav class="bar empty surface" use:trackBar>Add apps from settings</nav>
-  {/if}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+          </svg>
+        </button>
+        <span class="dock-bubble" role="tooltip">Settings</span>
+      </div>
+
+      <div class="util-wrap">
+        <button
+          class="util-btn"
+          aria-label="Add app to dock"
+          on:click={addAppFromDock}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+        <span class="dock-bubble" role="tooltip">Add app</span>
+      </div>
+    </div>
+  </nav>
 </main>
 
 <style>
@@ -200,14 +495,82 @@
     box-shadow: 0 3px 12px rgba(15, 23, 42, 0.16), inset 0 1px 0 var(--surface-highlight);
   }
 
-  .bar.empty {
-    padding: 16px 22px;
+  .slots {
+    display: flex;
+    align-items: flex-end;
+  }
+
+  .empty-label {
+    align-self: center;
+    padding: 0 8px;
     color: var(--text-muted);
     font-size: 13px;
     font-weight: 500;
+    white-space: nowrap;
   }
 
-  .slot { border-radius: 18px; transition: opacity 0.12s, box-shadow 0.12s; }
+  .divider {
+    width: 1px;
+    height: 32px;
+    align-self: center;
+    background: var(--surface-border);
+    flex: none;
+  }
+
+  .utility-group {
+    display: flex;
+    align-items: center;
+    height: var(--tile-size);
+    flex: none;
+  }
+
+  .util-wrap {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+
+  .util-wrap .dock-bubble {
+    bottom: calc(100% + 12px);
+  }
+
+  .util-wrap:hover .dock-bubble,
+  .util-wrap:focus-within .dock-bubble {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+
+  .util-btn {
+    width: var(--util-size);
+    height: var(--util-size);
+    padding: 0;
+    border: 1px solid var(--surface-border);
+    border-radius: calc(var(--icon-radius, 16px) * 0.72);
+    background: var(--control);
+    color: var(--text-muted);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: background 0.14s, color 0.14s, transform 0.14s, border-color 0.14s;
+  }
+
+  .util-btn:hover {
+    background: var(--control-hover);
+    color: var(--text);
+    transform: translateY(-2px);
+  }
+
+  .util-btn svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .slot { border-radius: var(--icon-radius, 16px); transition: opacity 0.12s, box-shadow 0.12s; }
   .slot.dragging { opacity: 0.35; }
   .slot.over { box-shadow: 0 0 0 2px var(--accent); }
 </style>
