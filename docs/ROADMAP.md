@@ -29,7 +29,7 @@ Target look: GlassTab — dark frosted glass bar, brand-coloured tiles, calm clo
 - [x] **A2. Click-through.** Transparent area above the bar must not block clicks on apps behind it.
   - Done when: you can click a window behind the empty dock-window area.
   - Commit: `fix(dock): transparent area click-through`
-- [ ] **A3. Real icons end to end.** `icons.rs` already has 3 commands. Wire them so `.exe`/`.lnk` shortcuts show their real icon; URL shortcuts use cached favicons; letter tile only as last fallback.
+- [x] **A3. Real icons end to end.** `icons.rs` already has 3 commands. Wire them so `.exe`/`.lnk` shortcuts show their real icon; URL shortcuts use cached favicons; letter tile only as last fallback.
   - Done when: every default and added shortcut shows a real icon.
   - Commit: `feat(dock): real app icons`
 

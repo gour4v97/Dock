@@ -26,40 +26,79 @@ fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
             CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, SelectObject,
             BITMAPINFO, BI_RGB, DIB_RGB_COLORS,
         },
+        System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED},
         UI::{
             Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON},
-            WindowsAndMessaging::{DestroyIcon, DrawIconEx, DI_NORMAL},
+            WindowsAndMessaging::{
+                DestroyIcon, DrawIconEx, PrivateExtractIconsW, DI_NORMAL, HICON,
+            },
         },
     };
 
+    struct ComGuard(bool);
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+
     const ICON_SIZE: i32 = 64;
 
-    let wide_path: Vec<u16> = OsStr::new(&path).encode_wide().chain(Some(0)).collect();
+    let cleaned = path.trim().trim_matches('"');
+    if cleaned.is_empty() {
+        return Err("Empty icon path".to_string());
+    }
+
+    let wide_path: Vec<u16> = OsStr::new(cleaned).encode_wide().chain(Some(0)).collect();
 
     unsafe {
-        let mut shell_info: SHFILEINFOW = zeroed();
+        // Shell icon extraction for .lnk shortcuts requires COM on worker threads.
+        let hr = CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED as u32);
+        let _com = ComGuard(hr == 0 || hr == 1);
 
-        let result = SHGetFileInfoW(
+        let mut hicon: HICON = null_mut();
+        let mut icon_id: u32 = 0;
+        let extracted = PrivateExtractIconsW(
             wide_path.as_ptr(),
             0,
-            &mut shell_info,
-            size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_LARGEICON,
+            ICON_SIZE,
+            ICON_SIZE,
+            &mut hicon,
+            &mut icon_id,
+            1,
+            0,
         );
 
-        if result == 0 || shell_info.hIcon.is_null() {
-            return Err(format!("Could not extract icon for: {path}"));
+        if extracted == 0 || extracted == u32::MAX || hicon.is_null() {
+            let mut shell_info: SHFILEINFOW = zeroed();
+            let result = SHGetFileInfoW(
+                wide_path.as_ptr(),
+                0,
+                &mut shell_info,
+                size_of::<SHFILEINFOW>() as u32,
+                SHGFI_ICON | SHGFI_LARGEICON,
+            );
+            if result != 0 {
+                hicon = shell_info.hIcon;
+            }
+        }
+
+        if hicon.is_null() {
+            return Err(format!("Could not extract icon for: {cleaned}"));
         }
 
         let memory_dc = CreateCompatibleDC(null_mut());
 
         if memory_dc.is_null() {
-            let _ = DestroyIcon(shell_info.hIcon);
+            let _ = DestroyIcon(hicon);
             return Err("Could not create memory device context".to_string());
         }
 
         let mut bitmap_info: BITMAPINFO = zeroed();
-        bitmap_info.bmiHeader.biSize = size_of::<windows_sys::Win32::Graphics::Gdi::BITMAPINFOHEADER>() as u32;
+        bitmap_info.bmiHeader.biSize =
+            size_of::<windows_sys::Win32::Graphics::Gdi::BITMAPINFOHEADER>() as u32;
         bitmap_info.bmiHeader.biWidth = ICON_SIZE;
         bitmap_info.bmiHeader.biHeight = -ICON_SIZE; // top-down DIB
         bitmap_info.bmiHeader.biPlanes = 1;
@@ -79,7 +118,7 @@ fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
 
         if bitmap.is_null() || bits.is_null() {
             let _ = DeleteDC(memory_dc);
-            let _ = DestroyIcon(shell_info.hIcon);
+            let _ = DestroyIcon(hicon);
             return Err("Could not create icon bitmap".to_string());
         }
 
@@ -89,7 +128,7 @@ fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
             memory_dc,
             0,
             0,
-            shell_info.hIcon,
+            hicon,
             ICON_SIZE,
             ICON_SIZE,
             0,
@@ -101,7 +140,7 @@ fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
             let _ = SelectObject(memory_dc, old_object);
             let _ = DeleteObject(bitmap);
             let _ = DeleteDC(memory_dc);
-            let _ = DestroyIcon(shell_info.hIcon);
+            let _ = DestroyIcon(hicon);
             return Err("Could not draw icon".to_string());
         }
 
@@ -145,7 +184,7 @@ fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
 
         let _ = DeleteObject(bitmap);
         let _ = DeleteDC(memory_dc);
-        let _ = DestroyIcon(shell_info.hIcon);
+        let _ = DestroyIcon(hicon);
 
         let image = RgbaImage::from_raw(ICON_SIZE as u32, ICON_SIZE as u32, rgba)
             .ok_or_else(|| "Could not create PNG image from icon pixels".to_string())?;
@@ -198,7 +237,10 @@ fn read_file_blocking(path: String) -> Result<String, String> {
         .map(|e| e.to_lowercase())
         .unwrap_or_default();
 
-    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "ico") {
+    if !matches!(
+        ext.as_str(),
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "ico" | "bmp"
+    ) {
         return Err(format!("Unsupported icon file type: .{ext}"));
     }
 
@@ -240,28 +282,51 @@ pub async fn fetch_favicon_data_url(domain: String) -> Result<String, String> {
 }
 
 fn fetch_favicon_blocking(domain: String) -> Result<String, String> {
-    use std::io::Read;
+    use std::{io::Read, time::Duration};
 
     if !is_safe_domain(&domain) {
         return Err(format!("Refusing to fetch favicon for: {domain}"));
     }
 
-    let url = format!("https://www.google.com/s2/favicons?domain={domain}&sz=64");
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(6)))
+        .build()
+        .into();
 
-    let response = ureq::get(url.as_str()).call().map_err(|error| error.to_string())?;
+    let candidates = [
+        format!("https://www.google.com/s2/favicons?domain={domain}&sz=64"),
+        format!("https://icons.duckduckgo.com/ip3/{domain}.ico"),
+        format!("https://{domain}/favicon.ico"),
+    ];
 
-    let mut bytes = Vec::new();
-    response
-        .into_body()
-        .into_reader()
-        .take(512 * 1024) // favicons are tiny
-        .read_to_end(&mut bytes)
-        .map_err(|error| error.to_string())?;
+    let mut last_error = String::from("No favicon source succeeded");
 
-    let image = image::load_from_memory(&bytes)
-        .map_err(|error| format!("Could not decode favicon: {error}"))?;
+    for url in candidates {
+        let Ok(response) = agent.get(url.as_str()).call().map_err(|e| {
+            last_error = e.to_string();
+        }) else {
+            continue;
+        };
 
-    encode_png_data_url(image)
+        let mut bytes = Vec::new();
+        if response
+            .into_body()
+            .into_reader()
+            .take(512 * 1024) // favicons are tiny
+            .read_to_end(&mut bytes)
+            .is_err()
+        {
+            continue;
+        }
+
+        if let Ok(image) = image::load_from_memory(&bytes) {
+            if let Ok(data_url) = encode_png_data_url(image) {
+                return Ok(data_url);
+            }
+        }
+    }
+
+    Err(last_error)
 }
 
 #[cfg(test)]

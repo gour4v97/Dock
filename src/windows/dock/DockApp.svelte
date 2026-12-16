@@ -5,7 +5,7 @@
   import DockItem from './DockItem.svelte';
   import { settings, initSettings, updateShortcut, reorderShortcuts } from '../../lib/stores/settings';
   import { positionDock } from '../../lib/dock/launch';
-  import { cacheFavicon } from '../../lib/dock/icons';
+  import { cacheFavicon, extractAppIcon } from '../../lib/dock/icons';
   import { applyTheme } from '../../lib/theme/theme';
   import { DOCK_GAP, DOCK_PADDING } from '../../lib/config/paths';
 
@@ -66,12 +66,37 @@
     else void appWindow.hide();
   }
 
-  // One-time: inline any favicon that is still a live URL (old settings or fresh seeds).
-  async function cacheRemoteFavicons() {
-    for (const s of $settings.dock.shortcuts) {
+  $: if (ready) {
+    void hydrateMissingIcons(shortcuts);
+  }
+
+  const hydratingIcons = new Set<string>();
+  const failedIcons = new Set<string>();
+
+  async function hydrateMissingIcons(list: typeof shortcuts) {
+    for (const s of list) {
+      const key = `${s.id}:${s.kind}:${s.target}`;
+      if (hydratingIcons.has(key) || failedIcons.has(key)) continue;
+
       if (s.kind === 'url' && !s.iconUrl?.startsWith('data:')) {
+        hydratingIcons.add(key);
         const data = await cacheFavicon(s.target);
-        if (data?.startsWith('data:')) updateShortcut(s.id, { iconUrl: data });
+        hydratingIcons.delete(key);
+        if (data?.startsWith('data:')) {
+          updateShortcut(s.id, { iconUrl: data });
+        } else {
+          failedIcons.add(key);
+          if (!s.iconUrl && data) updateShortcut(s.id, { iconUrl: data });
+        }
+      } else if (s.kind === 'app' && !s.iconUrl) {
+        hydratingIcons.add(key);
+        const data = await extractAppIcon(s.target);
+        hydratingIcons.delete(key);
+        if (data) {
+          updateShortcut(s.id, { iconUrl: data });
+        } else {
+          failedIcons.add(key);
+        }
       }
     }
   }
@@ -98,7 +123,7 @@
 
   onMount(async () => {
     await initSettings();
-    void cacheRemoteFavicons();
+    void hydrateMissingIcons($settings.dock.shortcuts);
 
     const appWindow = getCurrentWindow();
 

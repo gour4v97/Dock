@@ -6,7 +6,15 @@
   export let shortcut: Shortcut;
   export let magnify = true;
 
-  const initial = shortcut.label.trim().charAt(0).toUpperCase();
+  let imgFailed = false;
+  let lastIconUrl: string | undefined;
+
+  $: if (shortcut.iconUrl !== lastIconUrl) {
+    lastIconUrl = shortcut.iconUrl;
+    imgFailed = false;
+  }
+
+  $: initial = shortcut.label.trim().charAt(0).toUpperCase();
 </script>
 
 <button
@@ -16,8 +24,8 @@
   title={shortcut.label}
   on:click={() => launchShortcut(shortcut)}
 >
-  {#if shortcut.iconUrl}
-    <img src={shortcut.iconUrl} alt={shortcut.label} />
+  {#if shortcut.iconUrl && !imgFailed}
+    <img src={shortcut.iconUrl} alt={shortcut.label} on:error={() => (imgFailed = true)} />
   {:else}
     <span class="letter">{initial}</span>
   {/if}

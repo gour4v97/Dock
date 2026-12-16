@@ -26,7 +26,7 @@ export async function cacheFavicon(target: string): Promise<string | undefined> 
   }
 }
 
-const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|ico)$/i;
+const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|ico|bmp)$/i;
 
 export function isImageFile(path: string) {
   return IMAGE_EXTENSIONS.test(path);
@@ -38,4 +38,13 @@ export function iconUrlForPickedFile(path: string) {
   }
 
   return invoke<string>('extract_icon_data_url', { path });
+}
+
+export async function extractAppIcon(target: string): Promise<string | undefined> {
+  try {
+    return await iconUrlForPickedFile(target);
+  } catch (error) {
+    console.error('Could not extract app icon', target, error);
+    return undefined;
+  }
 }

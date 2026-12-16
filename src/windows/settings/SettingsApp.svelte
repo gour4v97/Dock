@@ -20,6 +20,7 @@
   import { getMonitorOptions, type MonitorOption } from '../../lib/system/monitors';
   import {
     cacheFavicon,
+    extractAppIcon,
     iconUrlForPickedFile
   } from '../../lib/dock/icons';
   import { applyTheme, FONT_OPTIONS } from '../../lib/theme/theme';
@@ -192,8 +193,11 @@
     // session: fetch the new domain's favicon and cache it. A custom
     // image the user just picked stays put.
     let iconUrl = editIconUrl;
-    if (editKind === 'url' && target !== editOriginalTarget && !editIconReplaced) {
-      iconUrl = await cacheFavicon(target);
+    if (target !== editOriginalTarget && !editIconReplaced) {
+      iconUrl =
+        editKind === 'url'
+          ? await cacheFavicon(target)
+          : await extractAppIcon(target);
     }
     updateShortcut(editingId, {
       label,
@@ -227,7 +231,7 @@
       multiple: false,
       directory: false,
       filters: [
-        { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] },
+        { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'ico'] },
         { name: 'Programs', extensions: ['exe', 'lnk'] }
       ]
     });
