@@ -1,5 +1,6 @@
 mod icons;
 mod running;
+mod wallpaper;
 
 use std::sync::Mutex;
 use tauri::{
@@ -194,6 +195,7 @@ pub fn run() {
             icons::fetch_favicon_data_url,
             running::get_running_apps,
             running::resolve_shortcut_exe_hints,
+            wallpaper::sample_wallpaper_accent,
             set_vibrancy,
             set_dock_hit_rect,
             open_settings_window

@@ -105,6 +105,24 @@
   let dragId: string | null = null;
   let dragOverId: string | null = null;
 
+  // Wallpaper accent sampling state
+  let samplingWallpaper = false;
+  let wallpaperAccentError = '';
+
+  async function pickAccentFromWallpaper() {
+    samplingWallpaper = true;
+    wallpaperAccentError = '';
+    try {
+      const hex = await invoke<string>('sample_wallpaper_accent');
+      patchSettings({ accent: hex });
+    } catch (error) {
+      wallpaperAccentError =
+        typeof error === 'string' ? error : 'Could not sample wallpaper accent';
+    } finally {
+      samplingWallpaper = false;
+    }
+  }
+
   const TILE_COLORS = ['#ff5252', '#6b8bff', '#8a7dff', '#4fd1c5', '#ffb020', '#ff7ac6'];
 
   async function loadDisplays() {
@@ -753,6 +771,7 @@
     <div class="row column">
       <div class="label">
         <span class="title">Accent colour</span>
+        <span class="sub">Pick a colour or sample from your current wallpaper</span>
       </div>
       <div class="swatches">
         {#each accents as color}
@@ -764,6 +783,26 @@
             on:click={() => patchSettings({ accent: color })}
           ></button>
         {/each}
+        {#if !accents.includes($settings.accent)}
+          <button
+            class="swatch active"
+            style="background: {$settings.accent}"
+            aria-label={`Custom accent ${$settings.accent}`}
+            title={$settings.accent}
+          ></button>
+        {/if}
+      </div>
+      <div class="wallpaper-row">
+        <button
+          class="ghost small"
+          disabled={samplingWallpaper}
+          on:click={pickAccentFromWallpaper}
+        >
+          {samplingWallpaper ? 'Sampling wallpaper…' : 'Sample from wallpaper'}
+        </button>
+        {#if wallpaperAccentError}
+          <span class="sub error-note">{wallpaperAccentError}</span>
+        {/if}
       </div>
     </div>
   </section>
@@ -1097,6 +1136,20 @@
     cursor: pointer;
   }
   .swatch.active { border-color: var(--text); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); }
+
+  .wallpaper-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .wallpaper-row .ghost.small {
+    width: auto;
+    padding: 8px 12px;
+    font-size: 12.5px;
+  }
+  .error-note { color: #ff8a7d; }
 
   .option-grid {
     display: grid;
