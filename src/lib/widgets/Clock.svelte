@@ -3,7 +3,7 @@
   import { getCurrentWindow, PhysicalPosition } from '@tauri-apps/api/window';
   import { listen } from '@tauri-apps/api/event';
   import { settings, patchClock } from '../stores/settings';
-  import { DISPLAYS_CHANGED_EVENT } from '../config/paths';
+  import { CLOCK_METRICS, DISPLAYS_CHANGED_EVENT } from '../config/paths';
   import WeatherLine from './WeatherLine.svelte';
   import {
     clampPhysicalRectToMonitor,
@@ -14,18 +14,17 @@
 
   const appWindow = getCurrentWindow();
 
-  const CLOCK_WIDTH_LOGICAL = 340;
-  const CLOCK_HEIGHT_LOGICAL = 220;
-
   let now = new Date();
   let ready = false;
   let lastMonitorKey = '';
+  let lastSize = '';
   let applyingBounds = false;
 
   $: use24Hour = $settings.clock.use24Hour;
   $: showDate = $settings.clock.showDate;
   $: weight = $settings.clock.weight;
   $: size = $settings.clock.size;
+  $: clockDim = CLOCK_METRICS[size] ?? CLOCK_METRICS.medium;
   $: locked = $settings.locked;
   $: monitorKey = $settings.clock.monitorKey;
 
@@ -33,12 +32,6 @@
     thin: 300,
     regular: 400,
     bold: 700
-  };
-
-  const SIZE_VALUES: Record<typeof size, number> = {
-    compact: 68,
-    medium: 88,
-    large: 104
   };
 
   $: hoursRaw = now.getHours();
@@ -58,6 +51,11 @@
   $: if (ready && monitorKey !== lastMonitorKey) {
     lastMonitorKey = monitorKey;
     void moveClockToMonitor(monitorKey);
+  }
+
+  $: if (ready && size !== lastSize) {
+    lastSize = size;
+    void restoreSavedPosition();
   }
 
   onMount(() => {
@@ -89,6 +87,7 @@
       });
 
       lastMonitorKey = $settings.clock.monitorKey;
+      lastSize = $settings.clock.size;
       ready = true;
     })();
 
@@ -110,9 +109,10 @@
       return;
     }
 
+    const dims = CLOCK_METRICS[$settings.clock.size] ?? CLOCK_METRICS.medium;
     const scale = monitor.scaleFactor || 1;
-    const width = Math.round(CLOCK_WIDTH_LOGICAL * scale);
-    const height = Math.round(CLOCK_HEIGHT_LOGICAL * scale);
+    const width = Math.round(dims.width * scale);
+    const height = Math.round(dims.height * scale);
 
     const clamped = clampPhysicalRectToMonitor(
       $settings.clock.x,
@@ -139,9 +139,10 @@
 
     if (!monitor) return;
 
+    const dims = CLOCK_METRICS[$settings.clock.size] ?? CLOCK_METRICS.medium;
     const scale = monitor.scaleFactor || 1;
-    const width = Math.round(CLOCK_WIDTH_LOGICAL * scale);
-    const height = Math.round(CLOCK_HEIGHT_LOGICAL * scale);
+    const width = Math.round(dims.width * scale);
+    const height = Math.round(dims.height * scale);
     const position = getDefaultClockPosition(monitor);
 
     applyingBounds = true;
@@ -164,7 +165,7 @@
 <section
   class="clock-card surface"
   class:locked
-  style="--clock-weight: {WEIGHT_VALUES[weight] ?? 300}; --clock-size: {SIZE_VALUES[size] ?? 88}px"
+  style="--clock-width: {clockDim.width}px; --clock-height: {clockDim.height}px; --clock-pad: {clockDim.padY}px {clockDim.padX}px; --clock-weight: {WEIGHT_VALUES[weight] ?? 300}; --clock-size: {clockDim.fontSize}px"
   on:mousedown={startDrag}
   aria-label="Desktop clock"
 >
@@ -184,11 +185,11 @@
 
 <style>
   .clock-card {
-    width: 340px;
-    min-height: 220px;
+    width: var(--clock-width, 340px);
+    min-height: var(--clock-height, 220px);
     box-sizing: border-box;
-    padding: 20px 24px 20px;
-    border-radius: 30px;
+    padding: var(--clock-pad, 20px 24px);
+    border-radius: var(--widget-radius-lg, 30px);
     display: flex;
     flex-direction: column;
     align-items: center;

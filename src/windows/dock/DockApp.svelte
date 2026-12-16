@@ -23,14 +23,10 @@
   import { applyTheme } from '../../lib/theme/theme';
   import {
     DOCK_DIVIDER_WIDTH,
-    DOCK_GAP,
-    DOCK_ITEM_SIZE,
-    DOCK_PADDING,
-    DOCK_UTIL_GAP,
-    DOCK_UTIL_SIZE,
     RUNNING_APPS_EVENT,
     DOCK_AUTO_HIDE_EVENT,
-    DISPLAYS_CHANGED_EVENT
+    DISPLAYS_CHANGED_EVENT,
+    getDockMetrics
   } from '../../lib/config/paths';
 
   $: applyTheme($settings);
@@ -74,9 +70,11 @@
   $: appBarMode = $settings.dock.appBarMode;
   $: activeAppBar = enabled && appBarMode;
   $: monitorKey = $settings.dock.monitorKey;
+  $: dockSize = $settings.dock.size ?? 'medium';
+  $: metrics = getDockMetrics(dockSize);
   $: iconShape = $settings.dock.iconShape;
   $: iconStyle = $settings.dock.iconStyle;
-  $: positionKey = `${shortcuts.length}:${openApps.length}:${monitorKey}:${activeAppBar}`;
+  $: positionKey = `${shortcuts.length}:${openApps.length}:${monitorKey}:${activeAppBar}:${dockSize}`;
 
   let autoHidden = false;
 
@@ -93,13 +91,18 @@
     void invoke('set_vibrancy', { theme: $settings.theme, blur: $settings.blur });
   }
 
+  $: if (ready) {
+    void invoke('set_widgets_always_on_top', { enabled: $settings.alwaysOnTop });
+  }
+
   $: if (ready && positionKey !== lastPositionKey) {
     lastPositionKey = positionKey;
     void positionDock(
       shortcuts.length,
       monitorKey,
       openApps.length,
-      activeAppBar
+      activeAppBar,
+      dockSize
     ).then(syncHitRect);
   }
 
@@ -169,9 +172,10 @@
   let lastDropAt = 0;
 
   const WAVE_MAX_SCALE = 1.26;
-  const WAVE_RADIUS = (DOCK_ITEM_SIZE + DOCK_GAP) * 2.2;
   const SPRING_STIFFNESS = 280;
   const SPRING_DAMPING = 22;
+
+  $: waveRadius = (metrics.itemSize + metrics.gap) * 2.2;
 
   let scales: number[] = [];
   let velocities: number[] = [];
@@ -241,15 +245,15 @@
     if (!magnify || dragIndex !== null || pointerX === null) {
       targetScales = Array.from({ length: total }, () => 1);
     } else {
-      const step = DOCK_ITEM_SIZE + DOCK_GAP;
+      const step = metrics.itemSize + metrics.gap;
       const openDividerOffset =
-        shortcuts.length > 0 && openApps.length > 0 ? DOCK_DIVIDER_WIDTH + DOCK_GAP : 0;
+        shortcuts.length > 0 && openApps.length > 0 ? DOCK_DIVIDER_WIDTH + metrics.gap : 0;
       targetScales = Array.from({ length: total }, (_, idx) => {
         const extra = idx >= shortcuts.length ? openDividerOffset : 0;
-        const center = idx * step + extra + DOCK_ITEM_SIZE / 2;
+        const center = idx * step + extra + metrics.itemSize / 2;
         const dist = Math.abs(pointerX! - center);
-        if (dist >= WAVE_RADIUS) return 1;
-        const falloff = 0.5 * (1 + Math.cos((Math.PI * dist) / WAVE_RADIUS));
+        if (dist >= waveRadius) return 1;
+        const falloff = 0.5 * (1 + Math.cos((Math.PI * dist) / waveRadius));
         return 1 + (WAVE_MAX_SCALE - 1) * falloff;
       });
     }
@@ -467,9 +471,6 @@
 
   onMount(async () => {
     await initSettings();
-    if (!$settings.onboardingCompleted) {
-      void invoke('open_onboarding_window');
-    }
     void hydrateMissingIcons($settings.dock.shortcuts);
     void resolveMissingLnkHints($settings.dock.shortcuts);
 
@@ -487,7 +488,8 @@
         $settings.dock.shortcuts.length,
         $settings.dock.monitorKey,
         openApps.length,
-        $settings.dock.enabled && $settings.dock.appBarMode
+        $settings.dock.enabled && $settings.dock.appBarMode,
+        $settings.dock.size
       ).then(syncHitRect);
     });
 
@@ -501,9 +503,10 @@
       $settings.dock.shortcuts.length,
       $settings.dock.monitorKey,
       openApps.length,
-      $settings.dock.enabled && $settings.dock.appBarMode
+      $settings.dock.enabled && $settings.dock.appBarMode,
+      $settings.dock.size
     );
-    lastPositionKey = `${$settings.dock.shortcuts.length}:${openApps.length}:${$settings.dock.monitorKey}:${$settings.dock.enabled && $settings.dock.appBarMode}`;
+    lastPositionKey = `${$settings.dock.shortcuts.length}:${openApps.length}:${$settings.dock.monitorKey}:${$settings.dock.enabled && $settings.dock.appBarMode}:${$settings.dock.size ?? 'medium'}`;
     syncHitRect();
 
     const rootObserver = new ResizeObserver(syncHitRect);
@@ -514,7 +517,8 @@
         $settings.dock.shortcuts.length,
         $settings.dock.monitorKey,
         openApps.length,
-        $settings.dock.enabled && $settings.dock.appBarMode
+        $settings.dock.enabled && $settings.dock.appBarMode,
+        $settings.dock.size
       );
       syncHitRect();
     });
@@ -539,13 +543,13 @@
     data-icon-shape={iconShape}
     data-icon-style={iconStyle}
     use:trackBar
-    style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px"
+    style="gap: {metrics.gap}px; padding: {metrics.padding}px"
   >
     {#if shortcuts.length || openApps.length}
       <div
         class="slots"
         role="presentation"
-        style="gap: {DOCK_GAP}px"
+        style="gap: {metrics.gap}px"
         on:mousemove={onSlotsMouseMove}
         on:mouseleave={clearWaveHover}
       >
@@ -571,6 +575,7 @@
           >
             <DockItem
               {shortcut}
+              size={metrics.itemSize}
               {magnify}
               scale={scales[i] ?? 1}
               running={isShortcutRunning(shortcut, runningExePaths, runningExeNames, lnkHintsCache)}
@@ -586,6 +591,7 @@
           <div class="slot">
             <DockItem
               shortcut={toOpenShortcut(entry, openAppMeta)}
+              size={metrics.itemSize}
               {magnify}
               scale={scales[shortcuts.length + j] ?? 1}
               running={true}
@@ -602,7 +608,7 @@
 
     <div
       class="utility-group"
-      style="gap: {DOCK_UTIL_GAP}px; --tile-size: {DOCK_ITEM_SIZE}px; --util-size: {DOCK_UTIL_SIZE}px"
+      style="gap: {metrics.utilGap}px; --tile-size: {metrics.itemSize}px; --util-size: {metrics.utilSize}px"
     >
       <div class="util-wrap">
         <button
@@ -648,10 +654,25 @@
   .bar {
     display: flex;
     align-items: flex-end;
-    border-radius: 24px;
+    border-radius: var(--widget-radius-lg, 24px);
     background: linear-gradient(160deg, rgba(22, 28, 42, 0.88), rgba(10, 14, 22, 0.78));
     box-shadow: 0 3px 12px rgba(0, 0, 0, 0.38), inset 0 1px 0 var(--surface-highlight);
-    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, border-radius 0.18s ease;
+  }
+
+  :global([data-widget-style='matte']) .bar {
+    background: rgba(18, 22, 32, 0.94);
+  }
+  :global([data-widget-style='neon']) .bar {
+    border-color: color-mix(in srgb, var(--accent) 68%, rgba(255, 255, 255, 0.18));
+    box-shadow:
+      0 8px 26px color-mix(in srgb, var(--accent) 28%, transparent),
+      inset 0 0 14px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  :global([data-widget-style='minimal']) .bar {
+    border-color: transparent;
+    background: rgba(12, 16, 24, 0.34);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
   }
 
   .bar.auto-hidden {
@@ -663,6 +684,12 @@
   :global(:root[data-theme='light']) .bar {
     background: linear-gradient(160deg, rgba(255, 255, 255, 0.9), rgba(236, 240, 248, 0.82));
     box-shadow: 0 3px 12px rgba(15, 23, 42, 0.16), inset 0 1px 0 var(--surface-highlight);
+  }
+  :global(:root[data-theme='light'][data-widget-style='matte']) .bar {
+    background: rgba(246, 248, 252, 0.94);
+  }
+  :global(:root[data-theme='light'][data-widget-style='minimal']) .bar {
+    background: rgba(255, 255, 255, 0.46);
   }
 
   .slots {

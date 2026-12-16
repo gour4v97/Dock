@@ -3,7 +3,19 @@
   import { getVersion } from '@tauri-apps/api/app';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
-  import { DISPLAYS_CHANGED_EVENT } from '../../lib/config/paths';
+  import {
+    CLOCK_METRICS,
+    DISPLAYS_CHANGED_EVENT,
+    getDockMetrics
+  } from '../../lib/config/paths';
+  import DockItem from '../dock/DockItem.svelte';
+  import { launchShortcut } from '../../lib/dock/launch';
+  import {
+    BRAND_PRESETS,
+    findBrandForShortcut,
+    resolveShortcutVisual,
+    type BrandPreset
+  } from '../../lib/dock/brandIcons';
   import {
     settings,
     initSettings,
@@ -23,13 +35,14 @@
   } from '../../lib/stores/settings';
   import type {
     BlurMode,
-    ClockSize,
     ClockWeight,
     IconShape,
     IconStyle,
-    Settings,
     Shortcut,
-    ShortcutKind
+    ShortcutKind,
+    WidgetCorner,
+    WidgetSize,
+    WidgetStyle
   } from '../../lib/stores/settings';
   import { open, save, confirm } from '@tauri-apps/plugin-dialog';
   import {
@@ -49,12 +62,41 @@
   import { applyTheme, FONT_OPTIONS } from '../../lib/theme/theme';
   import { PRESETS, applyPreset, isPresetActive } from '../../lib/theme/presets';
 
+  type SectionId = 'overview' | 'dock' | 'widgets' | 'appearance' | 'system';
+
+  const NAV_ITEMS: { id: SectionId; label: string; subtitle: string }[] = [
+    { id: 'overview', label: 'Overview', subtitle: 'Live stage, desktop widgets & quick controls' },
+    { id: 'dock', label: 'Dock & Apps', subtitle: 'Shortcuts, icon styles, shapes & bar behaviour' },
+    { id: 'widgets', label: 'Widgets', subtitle: 'Widget sizes, surface designs, clock, weather & displays' },
+    { id: 'appearance', label: 'Themes & Wallpaper', subtitle: 'Presets, GlassTab surface, accent & anime wallpapers' },
+    { id: 'system', label: 'System', subtitle: 'Windows startup, layer behaviour, backup & updates' }
+  ];
+
+  let activeSection: SectionId = 'overview';
   let ready = false;
+  let now = new Date();
 
   $: applyTheme($settings);
   $: if (ready) {
     void invoke('set_vibrancy', { theme: $settings.theme, blur: $settings.blur });
   }
+
+  $: if (ready) {
+    void invoke('set_widgets_always_on_top', { enabled: $settings.alwaysOnTop });
+  }
+
+  $: currentNav = NAV_ITEMS.find((n) => n.id === activeSection) ?? NAV_ITEMS[0];
+  $: stageClockTime = formatStageTime(now, $settings.clock.use24Hour);
+  $: stageClockDate = formatStageDate(now);
+  $: stageClockWeight =
+    $settings.clock.weight === 'thin' ? 200 : $settings.clock.weight === 'bold' ? 700 : 400;
+  $: stageClockFontPx = Math.round((CLOCK_METRICS[$settings.clock.size]?.fontSize ?? 88) * 0.52);
+  $: dockPreviewMetrics = getDockMetrics($settings.dock.size);
+  $: stageDockTileSize =
+    $settings.dock.size === 'compact' ? 38 : $settings.dock.size === 'large' ? 54 : 46;
+  $: stageSearchWidth =
+    $settings.search.size === 'compact' ? 200 : $settings.search.size === 'large' ? 300 : 250;
+  $: stageBgUrl = /^https?:\/\//i.test($settings.wallpaperUrl) ? $settings.wallpaperUrl : '';
 
   const accents = ['#6b8bff', '#8a7dff', '#4fd1c5', '#ff8a7d', '#ffd166', '#ffffff'];
 
@@ -64,11 +106,38 @@
     { id: 'bold', label: 'Bold' }
   ];
 
-  const CLOCK_SIZES: { id: ClockSize; label: string }[] = [
+  const WIDGET_SIZES: { id: WidgetSize; label: string }[] = [
     { id: 'compact', label: 'Compact' },
     { id: 'medium', label: 'Medium' },
     { id: 'large', label: 'Large' }
   ];
+
+  const WIDGET_STYLES: { id: WidgetStyle; label: string; desc: string }[] = [
+    { id: 'glass', label: 'Glass', desc: 'Frosted gradient' },
+    { id: 'matte', label: 'Matte', desc: 'Clean flat' },
+    { id: 'neon', label: 'Neon', desc: 'Accent rim' },
+    { id: 'minimal', label: 'Minimal', desc: 'Floating look' }
+  ];
+
+  const WIDGET_CORNERS: { id: WidgetCorner; label: string }[] = [
+    { id: 'rounded', label: 'Rounded' },
+    { id: 'pill', label: 'Pill' },
+    { id: 'sharp', label: 'Sharp' }
+  ];
+
+  $: unifiedWidgetSize =
+    $settings.clock.size === $settings.calendar.size &&
+    $settings.clock.size === $settings.search.size &&
+    $settings.clock.size === $settings.dock.size
+      ? $settings.clock.size
+      : null;
+
+  function setAllWidgetSizes(size: WidgetSize) {
+    patchClock({ size });
+    patchCalendar({ size });
+    patchSearch({ size });
+    patchDock({ size });
+  }
 
   const BLUR_MODES: { id: BlurMode; label: string }[] = [
     { id: 'acrylic', label: 'Acrylic' },
@@ -85,8 +154,11 @@
 
   const ICON_STYLES: { id: IconStyle; label: string }[] = [
     { id: 'brand-glow', label: 'Brand glow' },
-    { id: 'frosted', label: 'Frosted' },
+    { id: 'aurora', label: 'Aurora' },
+    { id: 'glass-orb', label: 'Crystal' },
     { id: 'neon-ring', label: 'Neon ring' },
+    { id: 'frosted', label: 'Frosted' },
+    { id: 'duotone', label: 'Outline' },
     { id: 'mono', label: 'Mono' },
     { id: 'classic', label: 'Classic' }
   ];
@@ -111,14 +183,86 @@
   let editOriginalIconUrl: string | undefined = undefined;
   let editOriginalBrandColor: string | undefined = undefined;
   let editIconReplaced = false;
+  let editCustomIcon = false;
 
   // Drag-to-reorder state
   let dragId: string | null = null;
   let dragOverId: string | null = null;
 
-  // Wallpaper accent sampling state
+  const ANIME_WALLPAPERS = [
+    {
+      id: 'ly9qzq',
+      name: 'Twilight Sky',
+      resolution: '2500×1407',
+      url: 'https://w.wallhaven.cc/full/ly/wallhaven-ly9qzq.jpg',
+      thumb: 'https://th.wallhaven.cc/small/ly/ly9qzq.jpg',
+      color: '#663399'
+    },
+    {
+      id: '96l5xd',
+      name: 'Emerald Horizon',
+      resolution: '4K',
+      url: 'https://w.wallhaven.cc/full/96/wallhaven-96l5xd.png',
+      thumb: 'https://th.wallhaven.cc/small/96/96l5xd.jpg',
+      color: '#77cc33'
+    },
+    {
+      id: 'l83k62',
+      name: 'Crimson Dusk',
+      resolution: '4K',
+      url: 'https://w.wallhaven.cc/full/l8/wallhaven-l83k62.jpg',
+      thumb: 'https://th.wallhaven.cc/small/l8/l83k62.jpg',
+      color: '#ea4c88'
+    },
+    {
+      id: '852q62',
+      name: 'Amber Street',
+      resolution: '6000×4000',
+      url: 'https://w.wallhaven.cc/full/85/wallhaven-852q62.png',
+      thumb: 'https://th.wallhaven.cc/small/85/852q62.jpg',
+      color: '#cc6633'
+    },
+    {
+      id: '2y89my',
+      name: 'Midnight Blue',
+      resolution: '3728×2098',
+      url: 'https://w.wallhaven.cc/full/2y/wallhaven-2y89my.jpg',
+      thumb: 'https://th.wallhaven.cc/small/2y/2y89my.jpg',
+      color: '#66cccc'
+    },
+    {
+      id: '3ldkoy',
+      name: 'Sunset Glow',
+      resolution: '4K',
+      url: 'https://w.wallhaven.cc/full/3l/wallhaven-3ldkoy.jpg',
+      thumb: 'https://th.wallhaven.cc/small/3l/3ldkoy.jpg',
+      color: '#cc3333'
+    }
+  ];
+
+  // Wallpaper picker & accent sampling state
   let samplingWallpaper = false;
   let wallpaperAccentError = '';
+  let applyingWallpaper = false;
+  let wallpaperStatus = '';
+  let wallpaperError = false;
+  let matchWallpaperAccent = true;
+  let customWallpaperUrl = '';
+
+  function formatStageTime(date: Date, use24: boolean): string {
+    let h = date.getHours();
+    const m = String(date.getMinutes()).padStart(2, '0');
+    if (!use24) h = h % 12 || 12;
+    return `${String(h).padStart(use24 ? 2 : 1, '0')}:${m}`;
+  }
+
+  function formatStageDate(date: Date): string {
+    return date.toLocaleDateString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric'
+    });
+  }
 
   async function pickAccentFromWallpaper() {
     samplingWallpaper = true;
@@ -131,6 +275,61 @@
         typeof error === 'string' ? error : 'Could not sample wallpaper accent';
     } finally {
       samplingWallpaper = false;
+    }
+  }
+
+  async function applyWallpaperUrl(url: string) {
+    const cleaned = url.trim();
+    if (!cleaned) return;
+    applyingWallpaper = true;
+    wallpaperStatus = 'Applying wallpaper…';
+    wallpaperError = false;
+    try {
+      const accent = await invoke<string>('set_desktop_wallpaper_from_url', {
+        url: cleaned
+      });
+      patchSettings({
+        wallpaperUrl: cleaned,
+        ...(matchWallpaperAccent ? { accent } : {})
+      });
+      wallpaperStatus = 'Desktop wallpaper updated';
+    } catch (error) {
+      wallpaperError = true;
+      wallpaperStatus =
+        typeof error === 'string' ? error : 'Could not apply wallpaper URL';
+    } finally {
+      applyingWallpaper = false;
+    }
+  }
+
+  async function pickLocalWallpaper() {
+    const picked = await open({
+      title: 'Choose desktop wallpaper',
+      multiple: false,
+      directory: false,
+      filters: [
+        { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }
+      ]
+    });
+    if (typeof picked !== 'string') return;
+    applyingWallpaper = true;
+    wallpaperStatus = 'Applying wallpaper…';
+    wallpaperError = false;
+    try {
+      const accent = await invoke<string>('set_desktop_wallpaper_from_file', {
+        path: picked
+      });
+      patchSettings({
+        wallpaperUrl: picked,
+        ...(matchWallpaperAccent ? { accent } : {})
+      });
+      wallpaperStatus = 'Desktop wallpaper updated';
+    } catch (error) {
+      wallpaperError = true;
+      wallpaperStatus =
+        typeof error === 'string' ? error : 'Could not apply wallpaper file';
+    } finally {
+      applyingWallpaper = false;
     }
   }
 
@@ -289,6 +488,9 @@
 
   onMount(() => {
     let unlistenDisplays: (() => void) | undefined;
+    const clockTick = window.setInterval(() => {
+      now = new Date();
+    }, 15_000);
 
     (async () => {
       await initSettings();
@@ -310,6 +512,7 @@
     })();
 
     return () => {
+      clearInterval(clockTick);
       void availableUpdate?.close();
       unlistenDisplays?.();
     };
@@ -357,17 +560,39 @@
     addShortcut(await buildAppShortcutInput(picked));
   }
 
+  function findPinnedBrand(presetId: string): Shortcut | undefined {
+    return $settings.dock.shortcuts.find((s) => findBrandForShortcut(s)?.id === presetId);
+  }
+
+  function addOrEditBrand(preset: BrandPreset) {
+    const existing = findPinnedBrand(preset.id);
+    if (existing) {
+      openEdit(existing);
+      return;
+    }
+    addShortcut({
+      label: preset.label,
+      kind: 'url',
+      target: preset.url,
+      color: preset.color,
+      brandColor: preset.brandColor,
+      iconUrl: preset.svg
+    });
+  }
+
   function openEdit(s: Shortcut) {
+    const visual = resolveShortcutVisual(s);
     editingId = s.id;
     editLabel = s.label;
     editTarget = s.target;
     editOriginalTarget = s.target;
     editKind = s.kind;
     editColor = s.color;
-    editIconUrl = s.iconUrl;
-    editOriginalIconUrl = s.iconUrl;
-    editOriginalBrandColor = s.brandColor;
+    editIconUrl = visual.iconUrl;
+    editOriginalIconUrl = visual.iconUrl;
+    editOriginalBrandColor = visual.brandColor;
     editIconReplaced = false;
+    editCustomIcon = Boolean(s.customIcon);
   }
 
   function closeEdit() {
@@ -396,14 +621,10 @@
     const list = $settings.dock.shortcuts;
     const from = list.findIndex((s) => s.id === dragId);
     let to = list.findIndex((s) => s.id === id);
-    // Drop on the lower half of a row means "after it", upper half "before it".
-    const el = event.currentTarget as HTMLElement | null;
-    if (el) {
-      const rect = el.getBoundingClientRect();
+    if (event.currentTarget) {
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
       if (event.clientY > rect.top + rect.height / 2) to += 1;
     }
-    // moveShortcutTo inserts into the list after the dragged item is
-    // removed, so a target below the dragged item needs one less.
     if (from >= 0 && from < to) to -= 1;
     if (from >= 0 && to >= 0 && from !== to) moveShortcutTo(dragId, to);
     dragId = null;
@@ -421,9 +642,6 @@
     let target = editTarget.trim();
     if (!label || !target) return;
     if (editKind === 'url') target = normaliseUrl(target);
-    // The target moved and the icon was not replaced by hand in this
-    // session: fetch the new domain's favicon and cache it. A custom
-    // image the user just picked stays put.
     let iconUrl = editIconUrl;
     if (target !== editOriginalTarget && !editIconReplaced) {
       iconUrl =
@@ -442,20 +660,34 @@
       kind: editKind,
       color: editColor,
       iconUrl,
-      brandColor
+      brandColor,
+      customIcon: editCustomIcon
     });
     closeEdit();
   }
 
   function clearEditIcon() {
     editIconUrl = undefined;
+    editCustomIcon = true;
+    editIconReplaced = true;
   }
 
   async function refreshEditIcon() {
-    // Re-derive the icon from the current target: an image file becomes
-    // its actual image, an app path gets its Windows icon extracted.
     const target = editTarget.trim();
     if (!target) return;
+    editCustomIcon = false;
+    if (editKind === 'url') {
+      const brand = findBrandForShortcut({ kind: 'url', target, label: editLabel });
+      if (brand) {
+        editIconUrl = brand.svg;
+        editOriginalBrandColor = brand.brandColor;
+        editIconReplaced = false;
+        return;
+      }
+      const iconUrl = await cacheFavicon(target);
+      if (iconUrl) editIconUrl = iconUrl;
+      return;
+    }
     try {
       const iconUrl = await iconUrlForPickedFile(target);
       if (iconUrl) editIconUrl = iconUrl;
@@ -479,13 +711,13 @@
       if (iconUrl) {
         editIconUrl = iconUrl;
         editIconReplaced = true;
+        editCustomIcon = true;
       }
     } catch (error) {
       console.error('Could not load icon', error);
     }
   }
 
-  // Pick an app/file and derive its icon; null when the picker is cancelled.
   async function pickApp(): Promise<{ target: string; iconUrl: string | undefined } | null> {
     const picked = await open({
       multiple: false,
@@ -510,14 +742,11 @@
     if (ok) removeShortcut(id);
   }
 
-  // Switch the shortcut being edited between link and app. Switching to
-  // an app opens the file picker right away; switching to a link clears
-  // the target and icon so a fresh domain can be typed in.
   async function changeKind(kind: ShortcutKind) {
     if (kind === editKind) return;
     if (kind === 'app') {
       const app = await pickApp();
-      if (!app) return; // cancelled: stay a link
+      if (!app) return;
       editKind = 'app';
       editTarget = app.target;
       editIconUrl = app.iconUrl;
@@ -538,701 +767,1279 @@
     editIconUrl = app.iconUrl;
     editIconReplaced = true;
   }
+
+  function quitApp() {
+    void invoke('quit_app');
+  }
 </script>
 
 <svelte:window on:keydown={(e) => editingId && e.key === 'Escape' && closeEdit()} />
 
-<main class="settings-root">
-  <header>
-    <h1>dock settings</h1>
-    <p>Changes apply to your widgets instantly.</p>
-  </header>
-
-  <section class="group">
-    <div class="row column">
-      <div class="label">
-        <span class="title">Widget gallery</span>
-        <span class="sub">Enable or hide your desktop widgets</span>
+<div class="studio-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <span></span><span></span><span></span>
       </div>
-      <div class="widget-gallery">
+      <div class="brand-text">
+        <strong>Dock Studio</strong>
+        <span>{appVersion ? `v${appVersion}` : 'Desktop Hub'}</span>
+      </div>
+    </div>
+
+    <nav class="nav" aria-label="Main sections">
+      {#each NAV_ITEMS as item (item.id)}
         <button
-          class="widget-card"
-          class:active={$settings.clock.enabled}
-          aria-pressed={$settings.clock.enabled}
-          on:click={() => patchClock({ enabled: !$settings.clock.enabled })}
+          class="nav-item"
+          class:active={activeSection === item.id}
+          on:click={() => (activeSection = item.id)}
         >
-          <div class="widget-card-top">
-            <span class="widget-icon" aria-hidden="true">
+          <span class="nav-icon" aria-hidden="true">
+            {#if item.id === 'overview'}
+              <svg viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="14" rx="3" />
+                <path d="M8 20h8" />
+              </svg>
+            {:else if item.id === 'dock'}
+              <svg viewBox="0 0 24 24">
+                <rect x="3" y="13" width="18" height="6" rx="3" />
+                <rect x="6" y="6" width="4" height="4" rx="1" />
+                <rect x="14" y="6" width="4" height="4" rx="1" />
+              </svg>
+            {:else if item.id === 'widgets'}
+              <svg viewBox="0 0 24 24">
+                <rect x="3" y="3" width="8" height="8" rx="2" />
+                <rect x="13" y="3" width="8" height="8" rx="2" />
+                <rect x="3" y="13" width="8" height="8" rx="2" />
+                <rect x="13" y="13" width="8" height="8" rx="2" />
+              </svg>
+            {:else if item.id === 'appearance'}
               <svg viewBox="0 0 24 24">
                 <circle cx="12" cy="12" r="9" />
-                <path d="M12 7v5l3 2" />
+                <path d="M12 3a9 9 0 0 0 0 18 2 2 0 0 0 2-2v-1a2 2 0 0 1 2-2h2a3 3 0 0 0 3-3A9 9 0 0 0 12 3Z" />
               </svg>
-            </span>
-            <span class="widget-pill">{$settings.clock.enabled ? 'On' : 'Off'}</span>
-          </div>
-          <span class="widget-name">Clock</span>
-          <span class="widget-desc">Time &amp; date widget</span>
-        </button>
-
-        <button
-          class="widget-card"
-          class:active={$settings.weather.enabled}
-          aria-pressed={$settings.weather.enabled}
-          on:click={() => patchWeather({ enabled: !$settings.weather.enabled })}
-        >
-          <div class="widget-card-top">
-            <span class="widget-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M19 12h2M17 7l1.4-1.4" />
-                <circle cx="12" cy="12" r="3.5" />
-                <path d="M7 19h10a3 3 0 0 0 .4-5.97A4.5 4.5 0 0 0 8.5 14a2.5 2.5 0 0 0-1.5 5Z" />
-              </svg>
-            </span>
-            <span class="widget-pill">{$settings.weather.enabled ? 'On' : 'Off'}</span>
-          </div>
-          <span class="widget-name">Weather</span>
-          <span class="widget-desc">Live line on clock</span>
-        </button>
-
-        <button
-          class="widget-card"
-          class:active={$settings.calendar.enabled}
-          aria-pressed={$settings.calendar.enabled}
-          on:click={() => patchCalendar({ enabled: !$settings.calendar.enabled })}
-        >
-          <div class="widget-card-top">
-            <span class="widget-icon" aria-hidden="true">
-              <rect x="3" y="5" width="18" height="16" rx="3" />
-              <path d="M8 3v4M16 3v4M3 10h18" />
-            </span>
-            <span class="widget-pill">{$settings.calendar.enabled ? 'On' : 'Off'}</span>
-          </div>
-          <span class="widget-name">Calendar</span>
-          <span class="widget-desc">Monthly grid widget</span>
-        </button>
-
-        <button
-          class="widget-card"
-          class:active={$settings.search.enabled}
-          aria-pressed={$settings.search.enabled}
-          on:click={() => patchSearch({ enabled: !$settings.search.enabled })}
-        >
-          <div class="widget-card-top">
-            <span class="widget-icon" aria-hidden="true">
-              <circle cx="11" cy="11" r="6.5" />
-              <path d="m16 16 4.5 4.5" />
-            </span>
-            <span class="widget-pill">{$settings.search.enabled ? 'On' : 'Off'}</span>
-          </div>
-          <span class="widget-name">Search</span>
-          <span class="widget-desc">Google &amp; URL bar</span>
-        </button>
-      </div>
-    </div>
-  </section>
-
-  <section class="group">
-    <div class="row">
-      <div class="label">
-        <span class="title">Launch on login</span>
-        <span class="sub">Start Dock automatically when you sign in to Windows</span>
-        {#if autostartError}
-          <span class="sub error-note">{autostartError}</span>
-        {/if}
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={autostart}
-          disabled={autostartBusy}
-          on:change={(e) => void toggleAutostart(e.currentTarget.checked)}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
-    <div class="row">
-      <div class="label">
-        <span class="title">Lock position</span>
-        <span class="sub">Stop the clock from being dragged</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.locked}
-          on:change={(e) => patchSettings({ locked: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
-    <div class="row">
-      <div class="label">
-        <span class="title">24-hour clock</span>
-        <span class="sub">Show 13:22 instead of 1:22</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.clock.use24Hour}
-          on:change={(e) => patchClock({ use24Hour: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
-    <div class="row">
-      <div class="label">
-        <span class="title">Show date line</span>
-        <span class="sub">Display weekday and date above the clock</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.clock.showDate}
-          on:change={(e) => patchClock({ showDate: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
-    <div class="row column">
-      <div class="label">
-        <span class="title">Clock numeral weight</span>
-        <span class="sub">Thin condensed look or heavier digits</span>
-      </div>
-      <div class="seg-group">
-        {#each CLOCK_WEIGHTS as w (w.id)}
-          <button
-            class="seg-btn"
-            class:active={$settings.clock.weight === w.id}
-            on:click={() => patchClock({ weight: w.id })}
-          >
-            {w.label}
-          </button>
-        {/each}
-      </div>
-    </div>
-
-    <div class="row column">
-      <div class="label">
-        <span class="title">Clock size</span>
-        <span class="sub">Scale the clock numerals</span>
-      </div>
-      <div class="seg-group">
-        {#each CLOCK_SIZES as sz (sz.id)}
-          <button
-            class="seg-btn"
-            class:active={$settings.clock.size === sz.id}
-            on:click={() => patchClock({ size: sz.id })}
-          >
-            {sz.label}
-          </button>
-        {/each}
-      </div>
-    </div>
-  </section>
-
-  <section class="group">
-    <div class="row column">
-      <div class="label">
-        <span class="title">Clock display</span>
-        <span class="sub">Move the clock to a specific monitor</span>
-      </div>
-
-      <select
-        class="select"
-        value={$settings.clock.monitorKey}
-        on:change={(e) => patchClock({ monitorKey: e.currentTarget.value })}
-      >
-        {#each monitorOptions as option}
-          <option value={option.key}>{option.label}</option>
-        {/each}
-        {#if !monitorOptions.some((o) => o.key === $settings.clock.monitorKey)}
-          <option value={$settings.clock.monitorKey}>
-            {$settings.clock.monitorKey} (disconnected — using primary)
-          </option>
-        {/if}
-      </select>
-    </div>
-
-    <div class="row column">
-      <div class="label">
-        <span class="title">Dock display</span>
-        <span class="sub">Choose where the bottom app dock appears</span>
-      </div>
-
-      <select
-        class="select"
-        value={$settings.dock.monitorKey}
-        on:change={(e) => patchDock({ monitorKey: e.currentTarget.value })}
-      >
-        {#each monitorOptions as option}
-          <option value={option.key}>{option.label}</option>
-        {/each}
-        {#if !monitorOptions.some((o) => o.key === $settings.dock.monitorKey)}
-          <option value={$settings.dock.monitorKey}>
-            {$settings.dock.monitorKey} (disconnected — using primary)
-          </option>
-        {/if}
-      </select>
-    </div>
-
-    <div class="row column">
-      <button class="ghost" on:click={loadDisplays}>Refresh displays</button>
-    </div>
-  </section>
-
-  <section class="group">
-    <div class="row column">
-      <div class="label">
-        <span class="title">Search display</span>
-        <span class="sub">Choose which monitor shows the search bar</span>
-      </div>
-      <select
-        class="select"
-        value={$settings.search.monitorKey}
-        on:change={(e) => patchSearch({ monitorKey: e.currentTarget.value, x: null, y: null })}
-      >
-        {#each monitorOptions as option}
-          <option value={option.key}>{option.label}</option>
-        {/each}
-        {#if !monitorOptions.some((o) => o.key === $settings.search.monitorKey)}
-          <option value={$settings.search.monitorKey}>
-            {$settings.search.monitorKey} (disconnected — using primary)
-          </option>
-        {/if}
-      </select>
-    </div>
-
-    <div class="row column">
-      <button class="ghost" on:click={() => patchSearch({ x: null, y: null })}>Reset search position</button>
-    </div>
-  </section>
-
-  <section class="group">
-    <div class="row column">
-      <div class="label">
-        <span class="title">Weather location</span>
-        <span class="sub">Enter a city such as New Delhi, Mumbai or London</span>
-      </div>
-      <input
-        class="text-input"
-        value={$settings.weather.city}
-        maxlength="100"
-        placeholder="City"
-        on:change={(e) => patchWeather({ city: e.currentTarget.value.trim() })}
-      />
-    </div>
-
-    <div class="row column">
-      <div class="label">
-        <span class="title">Temperature unit</span>
-        <span class="sub">Choose Celsius or Fahrenheit</span>
-      </div>
-      <select
-        class="select"
-        value={$settings.weather.unit}
-        on:change={(e) => patchWeather({ unit: e.currentTarget.value as 'celsius' | 'fahrenheit' })}
-      >
-        <option value="celsius">Celsius (°C)</option>
-        <option value="fahrenheit">Fahrenheit (°F)</option>
-      </select>
-    </div>
-  </section>
-
-  <section class="group">
-    <div class="row column">
-      <div class="label">
-        <span class="title">Calendar display</span>
-        <span class="sub">Choose which monitor shows the calendar</span>
-      </div>
-      <select
-        class="select"
-        value={$settings.calendar.monitorKey}
-        on:change={(e) => patchCalendar({ monitorKey: e.currentTarget.value, x: null, y: null })}
-      >
-        {#each monitorOptions as option}
-          <option value={option.key}>{option.label}</option>
-        {/each}
-        {#if !monitorOptions.some((o) => o.key === $settings.calendar.monitorKey)}
-          <option value={$settings.calendar.monitorKey}>
-            {$settings.calendar.monitorKey} (disconnected — using primary)
-          </option>
-        {/if}
-      </select>
-    </div>
-
-    <div class="row column">
-      <button class="ghost" on:click={() => patchCalendar({ x: null, y: null })}>Reset calendar position</button>
-    </div>
-  </section>
-
-  <section class="group">
-    <div class="row column">
-      <div class="label">
-        <span class="title">Presets</span>
-        <span class="sub">One click sets theme, accent, icon style, shape, blur and opacity</span>
-      </div>
-      <div class="presets">
-        {#each PRESETS as p (p.id)}
-          <button
-            class="preset"
-            class:active={isPresetActive(p, $settings)}
-            style="--p-accent: {p.accent}; --p-bg: {p.theme === 'dark' ? '#141a26' : '#f3f5fa'}; --p-fg: {p.theme === 'dark' ? '#eef4ff' : '#111827'}"
-            on:click={() => applyPreset(p)}
-          >
-            <span class="preset-clock">12:30</span>
-            <span class="preset-name">{p.name}</span>
-            <span class="preset-meta">{p.iconStyle} · {p.blur}</span>
-          </button>
-        {/each}
-      </div>
-    </div>
-
-    <div class="row">
-      <div class="label">
-        <span class="title">Light mode</span>
-        <span class="sub">Light glass surfaces and dark text</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.theme === 'light'}
-          on:change={(e) => patchSettings({ theme: e.currentTarget.checked ? 'light' : 'dark' })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
-    <div class="row column">
-      <div class="label">
-        <span class="title">Font</span>
-        <span class="sub">Applies to every widget</span>
-      </div>
-      <select
-        class="select"
-        value={$settings.font}
-        on:change={(e) => patchSettings({ font: e.currentTarget.value })}
-      >
-        {#each FONT_OPTIONS as f}
-          <option value={f}>{f}</option>
-        {/each}
-      </select>
-    </div>
-  </section>
-
-  <section class="group">
-    <div class="row column">
-      <div class="label">
-        <span class="title">Window blur</span>
-        <span class="sub">Windows backdrop effect for widgets</span>
-      </div>
-      <div class="seg-group">
-        {#each BLUR_MODES as mode (mode.id)}
-          <button
-            class="seg-btn"
-            class:active={$settings.blur === mode.id}
-            on:click={() => patchSettings({ blur: mode.id })}
-          >
-            {mode.label}
-          </button>
-        {/each}
-      </div>
-    </div>
-
-    <div class="row column">
-      <div class="label">
-        <span class="title">Opacity</span>
-        <span class="sub">{Math.round($settings.opacity * 100)}%</span>
-      </div>
-      <input
-        class="slider"
-        type="range"
-        min="0.3"
-        max="1"
-        step="0.01"
-        value={$settings.opacity}
-        on:input={(e) => patchSettings({ opacity: Number(e.currentTarget.value) })}
-      />
-    </div>
-
-    <div class="row column">
-      <div class="label">
-        <span class="title">Accent colour</span>
-        <span class="sub">Pick a colour or sample from your current wallpaper</span>
-      </div>
-      <div class="swatches">
-        {#each accents as color}
-          <button
-            class="swatch"
-            class:active={$settings.accent === color}
-            style="background: {color}"
-            aria-label={`Accent ${color}`}
-            on:click={() => patchSettings({ accent: color })}
-          ></button>
-        {/each}
-        {#if !accents.includes($settings.accent)}
-          <button
-            class="swatch active"
-            style="background: {$settings.accent}"
-            aria-label={`Custom accent ${$settings.accent}`}
-            title={$settings.accent}
-          ></button>
-        {/if}
-      </div>
-      <div class="wallpaper-row">
-        <button
-          class="ghost small"
-          disabled={samplingWallpaper}
-          on:click={pickAccentFromWallpaper}
-        >
-          {samplingWallpaper ? 'Sampling wallpaper…' : 'Sample from wallpaper'}
-        </button>
-        {#if wallpaperAccentError}
-          <span class="sub error-note">{wallpaperAccentError}</span>
-        {/if}
-      </div>
-    </div>
-  </section>
-
-  <section class="group">
-    <div class="row">
-      <div class="label">
-        <span class="title">Show dock</span>
-        <span class="sub">The app bar at the bottom of the screen</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.dock.enabled}
-          on:change={(e) => patchDock({ enabled: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
-    <div class="row">
-      <div class="label">
-        <span class="title">Hover magnify</span>
-        <span class="sub">Enlarge icons on hover</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.dock.magnify}
-          on:change={(e) => patchDock({ magnify: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
-    <div class="row">
-      <div class="label">
-        <span class="title">Auto-hide when maximised</span>
-        <span class="sub">Slide the dock away when a window is maximised</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.dock.autoHide}
-          on:change={(e) => patchDock({ autoHide: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
-    <div class="row">
-      <div class="label">
-        <span class="title">Auto-hide Windows taskbar</span>
-        <span class="sub">Let the dock replace the taskbar cleanly (restored on Quit)</span>
-        {#if taskbarError}
-          <span class="sub error-note">{taskbarError}</span>
-        {/if}
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.dock.autoHideTaskbar}
-          on:change={(e) => void toggleTaskbarAutoHide(e.currentTarget.checked)}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
-    <div class="row">
-      <div class="label">
-        <span class="title">Show open apps</span>
-        <span class="sub">Display running non-pinned apps in the dock</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.dock.showOpenApps}
-          on:change={(e) => patchDock({ showOpenApps: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
-    <div class="row">
-      <div class="label">
-        <span class="title">
-          Appbar mode
-          <span class="exp-badge">Experimental</span>
-        </span>
-        <span class="sub">Reserve bottom screen space so maximised windows stop above the dock</span>
-      </div>
-      <label class="switch">
-        <input
-          type="checkbox"
-          checked={$settings.dock.appBarMode}
-          on:change={(e) => patchDock({ appBarMode: e.currentTarget.checked })}
-        />
-        <span class="track"></span>
-      </label>
-    </div>
-
-    <div class="row column">
-      <div class="label">
-        <span class="title">Icon shape</span>
-        <span class="sub">Tile corner style (updates live in the dock)</span>
-      </div>
-      <div class="option-grid shapes">
-        {#each ICON_SHAPES as shape (shape.id)}
-          <button
-            class="option-card"
-            class:active={$settings.dock.iconShape === shape.id}
-            data-icon-shape={shape.id}
-            on:click={() => patchDock({ iconShape: shape.id })}
-          >
-            <span class="option-preview shape-preview"></span>
-            <span class="option-label">{shape.label}</span>
-          </button>
-        {/each}
-      </div>
-    </div>
-
-    <div class="row column">
-      <div class="label">
-        <span class="title">Icon style</span>
-        <span class="sub">Tile surface and brand glow (updates live in the dock)</span>
-      </div>
-      <div class="option-grid styles">
-        {#each ICON_STYLES as styleOpt (styleOpt.id)}
-          <button
-            class="option-card"
-            class:active={$settings.dock.iconStyle === styleOpt.id}
-            data-icon-shape={$settings.dock.iconShape}
-            data-preview-style={styleOpt.id}
-            on:click={() => patchDock({ iconStyle: styleOpt.id })}
-          >
-            <span class="option-preview style-preview">A</span>
-            <span class="option-label">{styleOpt.label}</span>
-          </button>
-        {/each}
-      </div>
-    </div>
-
-    <div class="row column">
-      <div class="label">
-        <span class="title">Shortcuts</span>
-        <span class="sub">Drag a shortcut to reorder it</span>
-      </div>
-
-      <ul class="shortcut-list">
-        {#each $settings.dock.shortcuts as s (s.id)}
-          <li
-            draggable="true"
-            class:dragging={dragId === s.id}
-            class:drag-over={dragOverId === s.id}
-            on:dragstart={() => onDragStart(s.id)}
-            on:dragover={(e) => onDragOver(s.id, e)}
-            on:dragleave={() => (dragOverId = null)}
-            on:drop={(e) => onDrop(s.id, e)}
-            on:dragend={onDragEnd}
-            title="Drag to reorder"
-          >
-            <span class="grip" aria-hidden="true">⋮⋮</span>
-            {#if s.iconUrl}
-              <img class="chip-img" src={s.iconUrl} alt={s.label} />
             {:else}
-              <span class="chip" style="background: {s.color}">
-                {s.label.charAt(0).toUpperCase()}
-              </span>
+              <svg viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1" />
+              </svg>
             {/if}
-            <span class="name">{s.label}</span>
-            <span class="kind">{s.kind}</span>
-            <div class="actions">
-              <button on:click={() => openEdit(s)} aria-label={`Edit ${s.label}`}>✎</button>
-              <button class="danger" on:click={() => confirmRemove(s.id, s.label)}>✕</button>
+          </span>
+          <span class="nav-label">{item.label}</span>
+        </button>
+      {/each}
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="layer-status" title="Widgets remain on the desktop behind active windows">
+        <span class="status-dot" class:floating={$settings.alwaysOnTop}></span>
+        <span>{$settings.alwaysOnTop ? 'Floating above apps' : 'Desktop layer'}</span>
+      </div>
+
+      <button class="sidebar-btn" on:click={() => void invoke('open_onboarding_window')}>
+        Setup wizard…
+      </button>
+      <button class="sidebar-btn danger" on:click={quitApp}>Quit Dock</button>
+    </div>
+  </aside>
+
+  <main class="workspace">
+    <header class="workspace-header">
+      <div>
+        <h1>{currentNav.label}</h1>
+        <p>{currentNav.subtitle}</p>
+      </div>
+      <div class="header-actions">
+        <button
+          class="layer-pill"
+          class:active={$settings.alwaysOnTop}
+          on:click={() => patchSettings({ alwaysOnTop: !$settings.alwaysOnTop })}
+          title="Toggle whether desktop widgets sit behind open software or float on top"
+        >
+          <span class="status-dot" class:floating={$settings.alwaysOnTop}></span>
+          {$settings.alwaysOnTop ? 'Widgets: Floating' : 'Widgets: Desktop only'}
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace-body">
+      {#if activeSection === 'overview'}
+        {#if !$settings.onboardingCompleted}
+          <section class="welcome-banner">
+            <div>
+              <strong>Welcome to Dock</strong>
+              <p>Pick a GlassTab preset and add your favourite apps in under two minutes.</p>
             </div>
-          </li>
-        {/each}
-      </ul>
+            <div class="welcome-actions">
+              <button class="primary sm" on:click={() => void invoke('open_onboarding_window')}>
+                Start setup wizard
+              </button>
+              <button class="ghost sm" on:click={() => patchSettings({ onboardingCompleted: true })}>
+                Dismiss
+              </button>
+            </div>
+          </section>
+        {/if}
 
-      <div class="add-url">
-        <input placeholder="Label" bind:value={newLabel} />
-        <input placeholder="example.com" bind:value={newUrl} />
-        <button class="primary" on:click={addUrlShortcut}>Add link</button>
-      </div>
+        <section class="stage-card">
+          <div class="stage-head">
+            <div>
+              <span class="title">Live Desktop Stage</span>
+              <span class="sub">Interactive preview — click a shortcut tile to launch it, or configure below</span>
+            </div>
+            <div class="stage-head-actions">
+              <button class="ghost sm" on:click={() => (activeSection = 'widgets')}>
+                Size &amp; design…
+              </button>
+              <button class="ghost sm" on:click={() => (activeSection = 'appearance')}>
+                Wallpaper…
+              </button>
+            </div>
+          </div>
 
-      <button class="ghost" on:click={addAppShortcut}>Add app from file…</button>
-    </div>
-  </section>
+          <div
+            class="stage-canvas"
+            data-widget-style={$settings.widgetStyle}
+            data-widget-corner={$settings.widgetCorner}
+            style={stageBgUrl ? `background-image: url('${stageBgUrl}')` : undefined}
+          >
+            <div class="stage-scrim"></div>
+            <div class="stage-top">
+              {#if $settings.clock.enabled}
+                <div class="stage-clock surface">
+                  {#if $settings.clock.showDate}
+                    <div class="stage-date">{stageClockDate}</div>
+                  {/if}
+                  <div
+                    class="stage-time"
+                    style="font-weight: {stageClockWeight}; font-size: {stageClockFontPx}px"
+                  >
+                    {stageClockTime}
+                  </div>
+                  {#if $settings.weather.enabled}
+                    <div class="stage-weather">
+                      {$settings.weather.city || 'Weather'} · {$settings.weather.unit === 'fahrenheit' ? '°F' : '°C'}
+                    </div>
+                  {/if}
+                </div>
+              {/if}
 
-  <section class="group">
-    <div class="row column">
-      <div class="label">
-        <span class="title">Backup &amp; restore</span>
-        <span class="sub">Export your settings and shortcuts as JSON or restore a backup</span>
-      </div>
-      <div class="backup-actions">
-        <button class="ghost" on:click={exportBackup}>Export JSON…</button>
-        <button class="ghost" on:click={importBackup}>Import JSON…</button>
-      </div>
-      {#if backupStatus}
-        <span class="sub" class:error-note={backupError}>{backupStatus}</span>
+              {#if $settings.search.enabled}
+                <div class="stage-search surface" style="width: {stageSearchWidth}px">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="11" cy="11" r="6.5" />
+                    <path d="m16 16 4.5 4.5" />
+                  </svg>
+                  <span>Search web or enter URL…</span>
+                </div>
+              {/if}
+            </div>
+
+            {#if $settings.dock.enabled}
+              <div
+                class="stage-dock surface"
+                data-icon-shape={$settings.dock.iconShape}
+                data-icon-style={$settings.dock.iconStyle}
+              >
+                {#each $settings.dock.shortcuts as shortcut (shortcut.id)}
+                  <DockItem
+                    {shortcut}
+                    size={stageDockTileSize}
+                    magnify={false}
+                    onActivate={() => launchShortcut(shortcut)}
+                  />
+                {/each}
+                <span class="stage-divider" aria-hidden="true"></span>
+                <button
+                  class="stage-util"
+                  title="Edit dock shortcuts"
+                  aria-label="Edit dock shortcuts"
+                  on:click={() => (activeSection = 'dock')}
+                >
+                  +
+                </button>
+              </div>
+            {:else}
+              <div class="stage-dock-off">Dock bar is hidden</div>
+            {/if}
+          </div>
+        </section>
+
+        <section class="group">
+          <div class="row column">
+            <div class="label">
+              <span class="title">Active widgets &amp; dock</span>
+              <span class="sub">Widgets stay cleanly on your Windows desktop without overlapping your apps</span>
+            </div>
+            <div class="widget-gallery overview-grid">
+              <button
+                class="widget-card"
+                class:active={$settings.dock.enabled}
+                aria-pressed={$settings.dock.enabled}
+                on:click={() => patchDock({ enabled: !$settings.dock.enabled })}
+              >
+                <div class="widget-card-top">
+                  <span class="widget-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <rect x="3" y="13" width="18" height="6" rx="3" />
+                      <rect x="6" y="6" width="4" height="4" rx="1" />
+                      <rect x="14" y="6" width="4" height="4" rx="1" />
+                    </svg>
+                  </span>
+                  <span class="widget-pill">{$settings.dock.enabled ? 'On' : 'Off'}</span>
+                </div>
+                <span class="widget-name">GlassTab Dock</span>
+                <span class="widget-desc">{$settings.dock.shortcuts.length} pinned shortcuts</span>
+              </button>
+
+              <button
+                class="widget-card"
+                class:active={$settings.clock.enabled}
+                aria-pressed={$settings.clock.enabled}
+                on:click={() => patchClock({ enabled: !$settings.clock.enabled })}
+              >
+                <div class="widget-card-top">
+                  <span class="widget-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                  </span>
+                  <span class="widget-pill">{$settings.clock.enabled ? 'On' : 'Off'}</span>
+                </div>
+                <span class="widget-name">Clock</span>
+                <span class="widget-desc">Time &amp; date widget</span>
+              </button>
+
+              <button
+                class="widget-card"
+                class:active={$settings.weather.enabled}
+                aria-pressed={$settings.weather.enabled}
+                on:click={() => patchWeather({ enabled: !$settings.weather.enabled })}
+              >
+                <div class="widget-card-top">
+                  <span class="widget-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M19 12h2M17 7l1.4-1.4" />
+                      <circle cx="12" cy="12" r="3.5" />
+                      <path d="M7 19h10a3 3 0 0 0 .4-5.97A4.5 4.5 0 0 0 8.5 14a2.5 2.5 0 0 0-1.5 5Z" />
+                    </svg>
+                  </span>
+                  <span class="widget-pill">{$settings.weather.enabled ? 'On' : 'Off'}</span>
+                </div>
+                <span class="widget-name">Weather</span>
+                <span class="widget-desc">{$settings.weather.city || 'City forecast'}</span>
+              </button>
+
+              <button
+                class="widget-card"
+                class:active={$settings.calendar.enabled}
+                aria-pressed={$settings.calendar.enabled}
+                on:click={() => patchCalendar({ enabled: !$settings.calendar.enabled })}
+              >
+                <div class="widget-card-top">
+                  <span class="widget-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <rect x="3" y="5" width="18" height="16" rx="3" />
+                      <path d="M8 3v4M16 3v4M3 10h18" />
+                    </svg>
+                  </span>
+                  <span class="widget-pill">{$settings.calendar.enabled ? 'On' : 'Off'}</span>
+                </div>
+                <span class="widget-name">Calendar</span>
+                <span class="widget-desc">Monthly grid widget</span>
+              </button>
+
+              <button
+                class="widget-card"
+                class:active={$settings.search.enabled}
+                aria-pressed={$settings.search.enabled}
+                on:click={() => patchSearch({ enabled: !$settings.search.enabled })}
+              >
+                <div class="widget-card-top">
+                  <span class="widget-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <circle cx="11" cy="11" r="6.5" />
+                      <path d="m16 16 4.5 4.5" />
+                    </svg>
+                  </span>
+                  <span class="widget-pill">{$settings.search.enabled ? 'On' : 'Off'}</span>
+                </div>
+                <span class="widget-name">Search</span>
+                <span class="widget-desc">Google &amp; URL pill</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+      {:else if activeSection === 'dock'}
+        <section class="group">
+          <div class="row column">
+            <div class="label">
+              <span class="title">Live dock bar</span>
+              <span class="sub">Click any tile below to edit its name, icon or colour</span>
+            </div>
+            <div class="dock-preview-tray">
+              <div
+                class="stage-dock compact surface"
+                data-icon-shape={$settings.dock.iconShape}
+                data-icon-style={$settings.dock.iconStyle}
+              >
+                {#each $settings.dock.shortcuts as shortcut (shortcut.id)}
+                  <DockItem
+                    {shortcut}
+                    size={dockPreviewMetrics.itemSize}
+                    magnify={false}
+                    onActivate={() => openEdit(shortcut)}
+                  />
+                {/each}
+              </div>
+            </div>
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">Dock size</span>
+              <span class="sub">Adjust icon tile size and dock height</span>
+            </div>
+            <div class="seg-group">
+              {#each WIDGET_SIZES as sz (sz.id)}
+                <button
+                  class="seg-btn"
+                  class:active={$settings.dock.size === sz.id}
+                  on:click={() => patchDock({ size: sz.id })}
+                >
+                  {sz.label}
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">Icon shape</span>
+              <span class="sub">Tile corner style (updates live in the dock)</span>
+            </div>
+            <div class="option-grid shapes">
+              {#each ICON_SHAPES as shape (shape.id)}
+                <button
+                  class="option-card"
+                  class:active={$settings.dock.iconShape === shape.id}
+                  data-icon-shape={shape.id}
+                  on:click={() => patchDock({ iconShape: shape.id })}
+                >
+                  <span class="option-preview shape-preview"></span>
+                  <span class="option-label">{shape.label}</span>
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">Icon style</span>
+              <span class="sub">Tile surface and brand glow (updates live in the dock)</span>
+            </div>
+            <div class="option-grid styles">
+              {#each ICON_STYLES as styleOpt (styleOpt.id)}
+                <button
+                  class="option-card"
+                  class:active={$settings.dock.iconStyle === styleOpt.id}
+                  data-icon-shape={$settings.dock.iconShape}
+                  data-preview-style={styleOpt.id}
+                  on:click={() => patchDock({ iconStyle: styleOpt.id })}
+                >
+                  <span class="option-preview style-preview" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M9 7.8 16.5 12 9 16.2V7.8Z" fill="currentColor" />
+                    </svg>
+                  </span>
+                  <span class="option-label">{styleOpt.label}</span>
+                </button>
+              {/each}
+            </div>
+          </div>
+        </section>
+
+        <section class="group">
+          <div class="row">
+            <div class="label">
+              <span class="title">Show dock</span>
+              <span class="sub">The app bar at the bottom of the screen</span>
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={$settings.dock.enabled}
+                on:change={(e) => patchDock({ enabled: e.currentTarget.checked })}
+              />
+              <span class="track"></span>
+            </label>
+          </div>
+
+          <div class="row">
+            <div class="label">
+              <span class="title">Hover magnify</span>
+              <span class="sub">Enlarge icons on hover</span>
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={$settings.dock.magnify}
+                on:change={(e) => patchDock({ magnify: e.currentTarget.checked })}
+              />
+              <span class="track"></span>
+            </label>
+          </div>
+
+          <div class="row">
+            <div class="label">
+              <span class="title">Auto-hide when maximised</span>
+              <span class="sub">Slide the dock away when a window is maximised</span>
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={$settings.dock.autoHide}
+                on:change={(e) => patchDock({ autoHide: e.currentTarget.checked })}
+              />
+              <span class="track"></span>
+            </label>
+          </div>
+
+          <div class="row">
+            <div class="label">
+              <span class="title">Auto-hide Windows taskbar</span>
+              <span class="sub">Let the dock replace the taskbar cleanly (restored on Quit)</span>
+              {#if taskbarError}
+                <span class="sub error-note">{taskbarError}</span>
+              {/if}
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={$settings.dock.autoHideTaskbar}
+                on:change={(e) => void toggleTaskbarAutoHide(e.currentTarget.checked)}
+              />
+              <span class="track"></span>
+            </label>
+          </div>
+
+          <div class="row">
+            <div class="label">
+              <span class="title">Show open apps</span>
+              <span class="sub">Display running non-pinned apps in the dock</span>
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={$settings.dock.showOpenApps}
+                on:change={(e) => patchDock({ showOpenApps: e.currentTarget.checked })}
+              />
+              <span class="track"></span>
+            </label>
+          </div>
+
+          <div class="row">
+            <div class="label">
+              <span class="title">
+                Appbar mode
+                <span class="exp-badge">Experimental</span>
+              </span>
+              <span class="sub">Reserve bottom screen space so maximised windows stop above the dock</span>
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={$settings.dock.appBarMode}
+                on:change={(e) => patchDock({ appBarMode: e.currentTarget.checked })}
+              />
+              <span class="track"></span>
+            </label>
+          </div>
+        </section>
+
+        <section class="group">
+          <div class="row column">
+            <div class="label">
+              <span class="title">Pinned shortcuts</span>
+              <span class="sub">Drag rows to reorder, or add websites and Windows apps</span>
+            </div>
+
+            <ul class="shortcut-list">
+              {#each $settings.dock.shortcuts as s (s.id)}
+                {@const rowVisual = resolveShortcutVisual(s)}
+                <li
+                  draggable="true"
+                  class:dragging={dragId === s.id}
+                  class:drag-over={dragOverId === s.id}
+                  on:dragstart={() => onDragStart(s.id)}
+                  on:dragover={(e) => onDragOver(s.id, e)}
+                  on:dragleave={() => (dragOverId = null)}
+                  on:drop={(e) => onDrop(s.id, e)}
+                  on:dragend={onDragEnd}
+                  title="Drag to reorder"
+                >
+                  <span class="grip" aria-hidden="true">⋮⋮</span>
+                  {#if rowVisual.iconUrl}
+                    <img class="chip-img" src={rowVisual.iconUrl} alt={s.label} />
+                  {:else}
+                    <span class="chip" style="background: {s.color}">
+                      {s.label.charAt(0).toUpperCase()}
+                    </span>
+                  {/if}
+                  <span class="name">{s.label}</span>
+                  <span class="kind">{s.kind}</span>
+                  <div class="actions">
+                    <button on:click={() => openEdit(s)} aria-label={`Edit ${s.label}`}>✎</button>
+                    <button class="danger" on:click={() => confirmRemove(s.id, s.label)}>✕</button>
+                  </div>
+                </li>
+              {/each}
+            </ul>
+
+            <div class="brand-section">
+              <span class="brand-heading">Quick-add styled brand icons (click pinned to edit)</span>
+              <div class="brand-grid">
+                {#each BRAND_PRESETS as preset (preset.id)}
+                  {@const pinned = $settings.dock.shortcuts.some((s) => findBrandForShortcut(s)?.id === preset.id)}
+                  <button
+                    class="brand-chip"
+                    class:pinned
+                    style="--brand: {preset.brandColor}"
+                    on:click={() => addOrEditBrand(preset)}
+                  >
+                    <img src={preset.svg} alt={preset.label} />
+                    <span>{preset.label}</span>
+                    {#if pinned}
+                      <small>Pinned</small>
+                    {/if}
+                  </button>
+                {/each}
+              </div>
+            </div>
+
+            <div class="add-url">
+              <input placeholder="Label" bind:value={newLabel} />
+              <input placeholder="example.com" bind:value={newUrl} />
+              <button class="primary" on:click={addUrlShortcut}>Add link</button>
+            </div>
+
+            <button class="ghost" on:click={addAppShortcut}>Add app from file…</button>
+          </div>
+        </section>
+
+      {:else if activeSection === 'widgets'}
+        <section class="group">
+          <div class="row column">
+            <div class="label">
+              <span class="title">Widget gallery</span>
+              <span class="sub">Enable or hide your desktop widgets</span>
+            </div>
+            <div class="widget-gallery">
+              <button
+                class="widget-card"
+                class:active={$settings.clock.enabled}
+                aria-pressed={$settings.clock.enabled}
+                on:click={() => patchClock({ enabled: !$settings.clock.enabled })}
+              >
+                <div class="widget-card-top">
+                  <span class="widget-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                  </span>
+                  <span class="widget-pill">{$settings.clock.enabled ? 'On' : 'Off'}</span>
+                </div>
+                <span class="widget-name">Clock</span>
+                <span class="widget-desc">Time &amp; date widget</span>
+              </button>
+
+              <button
+                class="widget-card"
+                class:active={$settings.weather.enabled}
+                aria-pressed={$settings.weather.enabled}
+                on:click={() => patchWeather({ enabled: !$settings.weather.enabled })}
+              >
+                <div class="widget-card-top">
+                  <span class="widget-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M19 12h2M17 7l1.4-1.4" />
+                      <circle cx="12" cy="12" r="3.5" />
+                      <path d="M7 19h10a3 3 0 0 0 .4-5.97A4.5 4.5 0 0 0 8.5 14a2.5 2.5 0 0 0-1.5 5Z" />
+                    </svg>
+                  </span>
+                  <span class="widget-pill">{$settings.weather.enabled ? 'On' : 'Off'}</span>
+                </div>
+                <span class="widget-name">Weather</span>
+                <span class="widget-desc">Live line on clock</span>
+              </button>
+
+              <button
+                class="widget-card"
+                class:active={$settings.calendar.enabled}
+                aria-pressed={$settings.calendar.enabled}
+                on:click={() => patchCalendar({ enabled: !$settings.calendar.enabled })}
+              >
+                <div class="widget-card-top">
+                  <span class="widget-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <rect x="3" y="5" width="18" height="16" rx="3" />
+                      <path d="M8 3v4M16 3v4M3 10h18" />
+                    </svg>
+                  </span>
+                  <span class="widget-pill">{$settings.calendar.enabled ? 'On' : 'Off'}</span>
+                </div>
+                <span class="widget-name">Calendar</span>
+                <span class="widget-desc">Monthly grid widget</span>
+              </button>
+
+              <button
+                class="widget-card"
+                class:active={$settings.search.enabled}
+                aria-pressed={$settings.search.enabled}
+                on:click={() => patchSearch({ enabled: !$settings.search.enabled })}
+              >
+                <div class="widget-card-top">
+                  <span class="widget-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <circle cx="11" cy="11" r="6.5" />
+                      <path d="m16 16 4.5 4.5" />
+                    </svg>
+                  </span>
+                  <span class="widget-pill">{$settings.search.enabled ? 'On' : 'Off'}</span>
+                </div>
+                <span class="widget-name">Search</span>
+                <span class="widget-desc">Google &amp; URL bar</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section class="group">
+          <div class="row column">
+            <div class="label">
+              <span class="title">Widget design</span>
+              <span class="sub">Surface style applied across Clock, Calendar, Search and Dock</span>
+            </div>
+            <div class="option-grid design-styles">
+              {#each WIDGET_STYLES as styleOpt (styleOpt.id)}
+                <button
+                  class="option-card"
+                  class:active={$settings.widgetStyle === styleOpt.id}
+                  data-preview-widget={styleOpt.id}
+                  on:click={() => patchSettings({ widgetStyle: styleOpt.id })}
+                >
+                  <span class="widget-design-preview">12:30</span>
+                  <span class="option-label">{styleOpt.label}</span>
+                  <span class="option-sub">{styleOpt.desc}</span>
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">Widget corners</span>
+              <span class="sub">Roundness of widget cards and pills</span>
+            </div>
+            <div class="option-grid corners">
+              {#each WIDGET_CORNERS as corner (corner.id)}
+                <button
+                  class="option-card"
+                  class:active={$settings.widgetCorner === corner.id}
+                  data-preview-corner={corner.id}
+                  on:click={() => patchSettings({ widgetCorner: corner.id })}
+                >
+                  <span class="corner-preview"></span>
+                  <span class="option-label">{corner.label}</span>
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">All widgets size</span>
+              <span class="sub">Resize Clock, Calendar, Search and Dock together, or tune each below</span>
+            </div>
+            <div class="seg-group">
+              {#each WIDGET_SIZES as sz (sz.id)}
+                <button
+                  class="seg-btn"
+                  class:active={unifiedWidgetSize === sz.id}
+                  on:click={() => setAllWidgetSizes(sz.id)}
+                >
+                  {sz.label}
+                </button>
+              {/each}
+            </div>
+
+            <div class="size-grid">
+              <div class="size-box">
+                <span class="size-label">Clock</span>
+                <div class="seg-group compact">
+                  {#each WIDGET_SIZES as sz (sz.id)}
+                    <button
+                      class="seg-btn"
+                      class:active={$settings.clock.size === sz.id}
+                      on:click={() => patchClock({ size: sz.id })}
+                    >
+                      {sz.label}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="size-box">
+                <span class="size-label">Calendar</span>
+                <div class="seg-group compact">
+                  {#each WIDGET_SIZES as sz (sz.id)}
+                    <button
+                      class="seg-btn"
+                      class:active={$settings.calendar.size === sz.id}
+                      on:click={() => patchCalendar({ size: sz.id })}
+                    >
+                      {sz.label}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="size-box">
+                <span class="size-label">Search bar</span>
+                <div class="seg-group compact">
+                  {#each WIDGET_SIZES as sz (sz.id)}
+                    <button
+                      class="seg-btn"
+                      class:active={$settings.search.size === sz.id}
+                      on:click={() => patchSearch({ size: sz.id })}
+                    >
+                      {sz.label}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="size-box">
+                <span class="size-label">Dock bar</span>
+                <div class="seg-group compact">
+                  {#each WIDGET_SIZES as sz (sz.id)}
+                    <button
+                      class="seg-btn"
+                      class:active={$settings.dock.size === sz.id}
+                      on:click={() => patchDock({ size: sz.id })}
+                    >
+                      {sz.label}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="group">
+          <div class="row">
+            <div class="label">
+              <span class="title">Lock position</span>
+              <span class="sub">Stop widgets from being dragged accidentally</span>
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={$settings.locked}
+                on:change={(e) => patchSettings({ locked: e.currentTarget.checked })}
+              />
+              <span class="track"></span>
+            </label>
+          </div>
+
+          <div class="row">
+            <div class="label">
+              <span class="title">24-hour clock</span>
+              <span class="sub">Show 13:22 instead of 1:22</span>
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={$settings.clock.use24Hour}
+                on:change={(e) => patchClock({ use24Hour: e.currentTarget.checked })}
+              />
+              <span class="track"></span>
+            </label>
+          </div>
+
+          <div class="row">
+            <div class="label">
+              <span class="title">Show date line</span>
+              <span class="sub">Display weekday and date above the clock</span>
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={$settings.clock.showDate}
+                on:change={(e) => patchClock({ showDate: e.currentTarget.checked })}
+              />
+              <span class="track"></span>
+            </label>
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">Clock numeral weight</span>
+              <span class="sub">Thin condensed look or heavier digits</span>
+            </div>
+            <div class="seg-group">
+              {#each CLOCK_WEIGHTS as w (w.id)}
+                <button
+                  class="seg-btn"
+                  class:active={$settings.clock.weight === w.id}
+                  on:click={() => patchClock({ weight: w.id })}
+                >
+                  {w.label}
+                </button>
+              {/each}
+            </div>
+          </div>
+        </section>
+
+        <section class="group">
+          <div class="two-col">
+            <div class="row column">
+              <div class="label">
+                <span class="title">Weather location</span>
+                <span class="sub">City name (e.g. New Delhi, Tokyo, London)</span>
+              </div>
+              <input
+                class="text-input"
+                value={$settings.weather.city}
+                maxlength="100"
+                placeholder="City"
+                on:change={(e) => patchWeather({ city: e.currentTarget.value.trim() })}
+              />
+            </div>
+
+            <div class="row column">
+              <div class="label">
+                <span class="title">Temperature unit</span>
+                <span class="sub">Choose Celsius or Fahrenheit</span>
+              </div>
+              <select
+                class="select"
+                value={$settings.weather.unit}
+                on:change={(e) => patchWeather({ unit: e.currentTarget.value as 'celsius' | 'fahrenheit' })}
+              >
+                <option value="celsius">Celsius (°C)</option>
+                <option value="fahrenheit">Fahrenheit (°F)</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="group">
+          <div class="two-col">
+            <div class="row column">
+              <div class="label">
+                <span class="title">Clock display</span>
+                <span class="sub">Move the clock to a specific monitor</span>
+              </div>
+              <select
+                class="select"
+                value={$settings.clock.monitorKey}
+                on:change={(e) => patchClock({ monitorKey: e.currentTarget.value })}
+              >
+                {#each monitorOptions as option}
+                  <option value={option.key}>{option.label}</option>
+                {/each}
+                {#if !monitorOptions.some((o) => o.key === $settings.clock.monitorKey)}
+                  <option value={$settings.clock.monitorKey}>
+                    {$settings.clock.monitorKey} (disconnected — using primary)
+                  </option>
+                {/if}
+              </select>
+            </div>
+
+            <div class="row column">
+              <div class="label">
+                <span class="title">Dock display</span>
+                <span class="sub">Choose where the bottom app dock appears</span>
+              </div>
+              <select
+                class="select"
+                value={$settings.dock.monitorKey}
+                on:change={(e) => patchDock({ monitorKey: e.currentTarget.value })}
+              >
+                {#each monitorOptions as option}
+                  <option value={option.key}>{option.label}</option>
+                {/each}
+                {#if !monitorOptions.some((o) => o.key === $settings.dock.monitorKey)}
+                  <option value={$settings.dock.monitorKey}>
+                    {$settings.dock.monitorKey} (disconnected — using primary)
+                  </option>
+                {/if}
+              </select>
+            </div>
+
+            <div class="row column">
+              <div class="label">
+                <span class="title">Search display</span>
+                <span class="sub">Choose which monitor shows the search bar</span>
+              </div>
+              <select
+                class="select"
+                value={$settings.search.monitorKey}
+                on:change={(e) => patchSearch({ monitorKey: e.currentTarget.value, x: null, y: null })}
+              >
+                {#each monitorOptions as option}
+                  <option value={option.key}>{option.label}</option>
+                {/each}
+                {#if !monitorOptions.some((o) => o.key === $settings.search.monitorKey)}
+                  <option value={$settings.search.monitorKey}>
+                    {$settings.search.monitorKey} (disconnected — using primary)
+                  </option>
+                {/if}
+              </select>
+            </div>
+
+            <div class="row column">
+              <div class="label">
+                <span class="title">Calendar display</span>
+                <span class="sub">Choose which monitor shows the calendar</span>
+              </div>
+              <select
+                class="select"
+                value={$settings.calendar.monitorKey}
+                on:change={(e) => patchCalendar({ monitorKey: e.currentTarget.value, x: null, y: null })}
+              >
+                {#each monitorOptions as option}
+                  <option value={option.key}>{option.label}</option>
+                {/each}
+                {#if !monitorOptions.some((o) => o.key === $settings.calendar.monitorKey)}
+                  <option value={$settings.calendar.monitorKey}>
+                    {$settings.calendar.monitorKey} (disconnected — using primary)
+                  </option>
+                {/if}
+              </select>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="button-row">
+              <button class="ghost" on:click={loadDisplays}>Refresh displays</button>
+              <button class="ghost" on:click={() => patchSearch({ x: null, y: null })}>
+                Reset search position
+              </button>
+              <button class="ghost" on:click={() => patchCalendar({ x: null, y: null })}>
+                Reset calendar position
+              </button>
+            </div>
+          </div>
+        </section>
+
+      {:else if activeSection === 'appearance'}
+        <section class="group">
+          <div class="row column">
+            <div class="label">
+              <span class="title">Presets</span>
+              <span class="sub">One click sets theme, accent, icon style, shape, blur and opacity</span>
+            </div>
+            <div class="presets">
+              {#each PRESETS as p (p.id)}
+                <button
+                  class="preset"
+                  class:active={isPresetActive(p, $settings)}
+                  style="--p-accent: {p.accent}; --p-bg: {p.theme === 'dark' ? '#141a26' : '#f3f5fa'}; --p-fg: {p.theme === 'dark' ? '#eef4ff' : '#111827'}"
+                  on:click={() => applyPreset(p)}
+                >
+                  <span class="preset-clock">12:30</span>
+                  <span class="preset-name">{p.name}</span>
+                  <span class="preset-meta">{p.iconStyle} · {p.blur}</span>
+                </button>
+              {/each}
+            </div>
+          </div>
+        </section>
+
+        <section class="group">
+          <div class="row">
+            <div class="label">
+              <span class="title">Light mode</span>
+              <span class="sub">Light glass surfaces and dark text</span>
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={$settings.theme === 'light'}
+                on:change={(e) => patchSettings({ theme: e.currentTarget.checked ? 'light' : 'dark' })}
+              />
+              <span class="track"></span>
+            </label>
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">Font</span>
+              <span class="sub">Applies to every widget</span>
+            </div>
+            <select
+              class="select"
+              value={$settings.font}
+              on:change={(e) => patchSettings({ font: e.currentTarget.value })}
+            >
+              {#each FONT_OPTIONS as f}
+                <option value={f}>{f}</option>
+              {/each}
+            </select>
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">Window blur</span>
+              <span class="sub">Windows backdrop effect for widgets</span>
+            </div>
+            <div class="seg-group">
+              {#each BLUR_MODES as mode (mode.id)}
+                <button
+                  class="seg-btn"
+                  class:active={$settings.blur === mode.id}
+                  on:click={() => patchSettings({ blur: mode.id })}
+                >
+                  {mode.label}
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">Opacity</span>
+              <span class="sub">{Math.round($settings.opacity * 100)}%</span>
+            </div>
+            <input
+              class="slider"
+              type="range"
+              min="0.3"
+              max="1"
+              step="0.01"
+              value={$settings.opacity}
+              on:input={(e) => patchSettings({ opacity: Number(e.currentTarget.value) })}
+            />
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">Accent colour</span>
+              <span class="sub">Pick a colour or sample from your current wallpaper</span>
+            </div>
+            <div class="swatches">
+              {#each accents as color}
+                <button
+                  class="swatch"
+                  class:active={$settings.accent === color}
+                  style="background: {color}"
+                  aria-label={`Accent ${color}`}
+                  on:click={() => patchSettings({ accent: color })}
+                ></button>
+              {/each}
+              {#if !accents.includes($settings.accent)}
+                <button
+                  class="swatch active"
+                  style="background: {$settings.accent}"
+                  aria-label={`Custom accent ${$settings.accent}`}
+                  title={$settings.accent}
+                ></button>
+              {/if}
+            </div>
+            <div class="wallpaper-row">
+              <button
+                class="ghost small"
+                disabled={samplingWallpaper}
+                on:click={pickAccentFromWallpaper}
+              >
+                {samplingWallpaper ? 'Sampling wallpaper…' : 'Sample from wallpaper'}
+              </button>
+              {#if wallpaperAccentError}
+                <span class="sub error-note">{wallpaperAccentError}</span>
+              {/if}
+            </div>
+          </div>
+        </section>
+
+        <section class="group">
+          <div class="row column">
+            <div class="label">
+              <span class="title">Desktop wallpaper</span>
+              <span class="sub">Pick an anime wallpaper from Wallhaven or set your own image</span>
+            </div>
+
+            <div class="wallpaper-grid">
+              {#each ANIME_WALLPAPERS as wp (wp.id)}
+                <button
+                  class="wp-card"
+                  class:active={$settings.wallpaperUrl === wp.url}
+                  disabled={applyingWallpaper}
+                  style="--wp-fallback: {wp.color}"
+                  on:click={() => void applyWallpaperUrl(wp.url)}
+                >
+                  <img src={wp.thumb} alt={wp.name} loading="lazy" />
+                  <span class="wp-overlay">
+                    <span class="wp-name">{wp.name}</span>
+                    <span class="wp-res">{wp.resolution}</span>
+                  </span>
+                </button>
+              {/each}
+            </div>
+
+            <label class="wp-match-row">
+              <input type="checkbox" bind:checked={matchWallpaperAccent} />
+              <span>Match Dock accent colour to selected wallpaper</span>
+            </label>
+
+            <div class="add-url">
+              <input
+                placeholder="https://… image URL"
+                bind:value={customWallpaperUrl}
+              />
+              <button
+                class="primary"
+                disabled={applyingWallpaper || !customWallpaperUrl.trim()}
+                on:click={() => void applyWallpaperUrl(customWallpaperUrl)}
+              >
+                Apply
+              </button>
+            </div>
+
+            <button
+              class="ghost"
+              disabled={applyingWallpaper}
+              on:click={pickLocalWallpaper}
+            >
+              Browse local image…
+            </button>
+
+            {#if wallpaperStatus}
+              <span class="sub" class:error-note={wallpaperError}>{wallpaperStatus}</span>
+            {/if}
+          </div>
+        </section>
+
+      {:else if activeSection === 'system'}
+        <section class="group">
+          <div class="row">
+            <div class="label">
+              <span class="title">Launch on login</span>
+              <span class="sub">Start Dock automatically when you sign in to Windows</span>
+              {#if autostartError}
+                <span class="sub error-note">{autostartError}</span>
+              {/if}
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={autostart}
+                disabled={autostartBusy}
+                on:change={(e) => void toggleAutostart(e.currentTarget.checked)}
+              />
+              <span class="track"></span>
+            </label>
+          </div>
+
+          <div class="row">
+            <div class="label">
+              <span class="title">Float above other apps</span>
+              <span class="sub">Keep off so the dock and widgets stay on the desktop behind open software</span>
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={$settings.alwaysOnTop}
+                on:change={(e) => patchSettings({ alwaysOnTop: e.currentTarget.checked })}
+              />
+              <span class="track"></span>
+            </label>
+          </div>
+        </section>
+
+        <section class="group">
+          <div class="row column">
+            <div class="label">
+              <span class="title">Backup &amp; restore</span>
+              <span class="sub">Export your settings and shortcuts as JSON or restore a backup</span>
+            </div>
+            <div class="backup-actions">
+              <button class="ghost" on:click={exportBackup}>Export JSON…</button>
+              <button class="ghost" on:click={importBackup}>Import JSON…</button>
+            </div>
+            {#if backupStatus}
+              <span class="sub" class:error-note={backupError}>{backupStatus}</span>
+            {/if}
+          </div>
+
+          <div class="row">
+            <div class="label">
+              <span class="title">Updates</span>
+              <span class="sub">
+                {updateStatus || (appVersion ? `Current version v${appVersion}` : 'Check GitHub releases for updates')}
+              </span>
+            </div>
+            {#if availableUpdate}
+              <button
+                class="primary update-btn"
+                disabled={updateInstalling}
+                on:click={installUpdate}
+              >
+                {updateInstalling ? 'Installing…' : 'Install update'}
+              </button>
+            {:else}
+              <button
+                class="ghost update-btn"
+                disabled={updateChecking}
+                on:click={checkUpdates}
+              >
+                {updateChecking ? 'Checking…' : 'Check for updates'}
+              </button>
+            {/if}
+          </div>
+        </section>
+
+        <section class="group">
+          <div class="row">
+            <div class="label">
+              <span class="title">Setup wizard</span>
+              <span class="sub">Re-run the two-step preset &amp; app picker anytime</span>
+            </div>
+            <button
+              class="ghost update-btn"
+              on:click={() => void invoke('open_onboarding_window')}
+            >
+              Run setup wizard…
+            </button>
+          </div>
+
+          <div class="row">
+            <div class="label">
+              <span class="title">Reset defaults</span>
+              <span class="sub">Restore all widget, appearance and shortcut defaults</span>
+            </div>
+            <button class="ghost update-btn" on:click={resetDefaults}>Reset to defaults</button>
+          </div>
+
+          <div class="row">
+            <div class="label">
+              <span class="title">Exit Dock</span>
+              <span class="sub">Close Dock Studio and unload desktop widgets (restores taskbar)</span>
+            </div>
+            <button class="ghost update-btn danger-btn" on:click={quitApp}>Quit Dock</button>
+          </div>
+        </section>
       {/if}
     </div>
-
-    <div class="row">
-      <div class="label">
-        <span class="title">Updates</span>
-        <span class="sub">
-          {updateStatus || (appVersion ? `Current version v${appVersion}` : 'Check GitHub releases for updates')}
-        </span>
-      </div>
-      {#if availableUpdate}
-        <button
-          class="primary update-btn"
-          disabled={updateInstalling}
-          on:click={installUpdate}
-        >
-          {updateInstalling ? 'Installing…' : 'Install update'}
-        </button>
-      {:else}
-        <button
-          class="ghost update-btn"
-          disabled={updateChecking}
-          on:click={checkUpdates}
-        >
-          {updateChecking ? 'Checking…' : 'Check for updates'}
-        </button>
-      {/if}
-    </div>
-  </section>
-
-  <footer class="settings-footer">
-    <button class="ghost" on:click={() => void invoke('open_onboarding_window')}>
-      Run setup wizard…
-    </button>
-    <button class="ghost" on:click={resetDefaults}>Reset to defaults</button>
-  </footer>
-</main>
+  </main>
+</div>
 
 {#if editingId}
-  <!-- Keyboard users can dismiss with Escape or Cancel -->
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
   <div class="modal-overlay" on:click|self={closeEdit}>
     <div class="modal" role="dialog" aria-label="Edit shortcut">
@@ -1309,19 +2116,428 @@
   :global(body) {
     margin: 0;
     background: var(--settings-bg);
-  }
-
-  .settings-root {
-    min-height: 100vh;
-    box-sizing: border-box;
-    padding: 28px;
     color: var(--text);
-    background: radial-gradient(1200px 400px at 20% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent),
-      var(--settings-bg);
+    overflow: hidden;
   }
 
-  header h1 { margin: 0; font-size: 22px; font-weight: 800; }
-  header p { margin: 6px 0 22px; color: var(--text-faint); font-size: 13px; }
+  .studio-shell {
+    display: grid;
+    grid-template-columns: 236px 1fr;
+    height: 100vh;
+    background:
+      radial-gradient(900px 420px at 78% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent),
+      var(--settings-bg);
+    color: var(--text);
+  }
+
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    padding: 20px 14px 16px;
+    border-right: 1px solid var(--surface-border);
+    background: color-mix(in srgb, var(--control) 72%, transparent);
+    box-sizing: border-box;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 4px 8px 18px;
+  }
+
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: linear-gradient(145deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #0f172a));
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 3px;
+    padding-bottom: 7px;
+    box-sizing: border-box;
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 36%, transparent);
+    flex: none;
+  }
+  .brand-mark span {
+    width: 5px;
+    height: 5px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.92);
+  }
+  .brand-mark span:nth-child(2) {
+    width: 7px;
+    height: 7px;
+  }
+
+  .brand-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .brand-text strong {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .brand-text span {
+    font-size: 11px;
+    color: var(--text-faint);
+  }
+
+  .nav {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s;
+  }
+  .nav-item:hover {
+    background: var(--control-hover);
+    color: var(--text);
+  }
+  .nav-item.active {
+    background: color-mix(in srgb, var(--accent) 18%, var(--control));
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent);
+  }
+
+  .nav-icon {
+    width: 18px;
+    height: 18px;
+    display: grid;
+    place-items: center;
+    color: currentColor;
+    flex: none;
+  }
+  .nav-item.active .nav-icon {
+    color: var(--accent);
+  }
+  .nav-icon svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 14px;
+    border-top: 1px solid var(--surface-border);
+  }
+
+  .layer-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    font-size: 11.5px;
+    color: var(--text-faint);
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #4fd1c5;
+    box-shadow: 0 0 8px #4fd1c5;
+    flex: none;
+  }
+  .status-dot.floating {
+    background: #ffd166;
+    box-shadow: 0 0 8px #ffd166;
+  }
+
+  .sidebar-btn {
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--surface-border);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+  .sidebar-btn:hover {
+    background: var(--control-hover);
+    color: var(--text);
+  }
+  .sidebar-btn.danger:hover {
+    background: rgba(255, 82, 82, 0.14);
+    border-color: rgba(255, 82, 82, 0.35);
+    color: #ff8a7d;
+  }
+
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .workspace-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 22px 28px 16px;
+    border-bottom: 1px solid var(--surface-border);
+    flex: none;
+  }
+  .workspace-header h1 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .workspace-header p {
+    margin: 4px 0 0;
+    color: var(--text-faint);
+    font-size: 13px;
+  }
+
+  .layer-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--surface-border);
+    background: var(--control);
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .layer-pill:hover {
+    background: var(--control-hover);
+    color: var(--text);
+  }
+  .layer-pill.active {
+    border-color: rgba(255, 209, 102, 0.45);
+    color: var(--text);
+  }
+
+  .workspace-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 22px 28px 32px;
+  }
+  .workspace-body > section {
+    max-width: 860px;
+  }
+
+  .welcome-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+    border-radius: 16px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--surface-border));
+    background: color-mix(in srgb, var(--accent) 14%, var(--control));
+  }
+  .welcome-banner strong {
+    display: block;
+    font-size: 14.5px;
+    font-weight: 700;
+  }
+  .welcome-banner p {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+  .welcome-actions {
+    display: flex;
+    gap: 8px;
+    flex: none;
+  }
+
+  .stage-card {
+    background: var(--control);
+    border: 1px solid var(--surface-border);
+    border-radius: 18px;
+    padding: 16px 18px 18px;
+    margin-bottom: 16px;
+  }
+  .stage-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .stage-head-actions {
+    display: flex;
+    gap: 8px;
+    flex: none;
+  }
+  .stage-canvas {
+    position: relative;
+    min-height: 268px;
+    border-radius: 16px;
+    border: 1px solid var(--surface-border);
+    background:
+      radial-gradient(600px 260px at 22% 18%, color-mix(in srgb, var(--accent) 42%, transparent), transparent),
+      linear-gradient(135deg, #101726 0%, #162137 55%, #0d1320 100%);
+    background-size: cover;
+    background-position: center;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 16px 14px;
+    box-sizing: border-box;
+  }
+  .stage-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(8, 12, 20, 0.34), rgba(8, 12, 20, 0.56));
+    pointer-events: none;
+  }
+  .stage-top,
+  .stage-dock,
+  .stage-dock-off {
+    position: relative;
+    z-index: 1;
+  }
+
+  .stage-top {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    color: var(--text);
+    text-align: center;
+  }
+  .stage-clock {
+    padding: 10px 20px;
+    border-radius: var(--widget-radius-lg, 24px);
+    backdrop-filter: blur(12px);
+  }
+  .stage-date {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.78;
+  }
+  .stage-time {
+    font-size: 46px;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    color: var(--accent);
+    text-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  }
+  .stage-weather {
+    margin-top: 4px;
+    font-size: 11.5px;
+    opacity: 0.82;
+  }
+  .stage-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 250px;
+    padding: 7px 12px;
+    border-radius: var(--widget-radius-md, 999px);
+    color: var(--text-muted);
+    font-size: 12px;
+    backdrop-filter: blur(12px);
+    transition: width 0.16s ease, border-radius 0.16s ease;
+  }
+  .stage-search svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+  }
+
+  .stage-dock {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: var(--widget-radius-lg, 22px);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.36);
+    backdrop-filter: blur(18px);
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .stage-dock.compact {
+    justify-content: flex-start;
+  }
+  .stage-divider {
+    width: 1px;
+    height: 30px;
+    background: var(--surface-border);
+  }
+  .stage-util {
+    width: 34px;
+    height: 34px;
+    border-radius: 12px;
+    border: 1px solid var(--surface-border);
+    background: var(--control);
+    color: var(--text);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    flex: none;
+  }
+  .stage-util:hover {
+    background: var(--control-hover);
+  }
+  .stage-dock-off {
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.68);
+    color: rgba(248, 250, 252, 0.78);
+    font-size: 12px;
+  }
+
+  .dock-preview-tray {
+    display: flex;
+    justify-content: center;
+    padding: 18px 14px;
+    margin-top: 12px;
+    border-radius: 14px;
+    background:
+      radial-gradient(520px 140px at 50% 100%, color-mix(in srgb, var(--accent) 20%, transparent), transparent),
+      var(--field);
+    border: 1px solid var(--surface-border);
+  }
 
   .group {
     background: var(--control);
@@ -1339,9 +2555,28 @@
     padding: 16px 0;
     border-bottom: 1px solid var(--surface-border);
   }
-
   .row:last-child { border-bottom: 0; }
   .row.column { flex-direction: column; align-items: stretch; }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 20px;
+  }
+  .two-col .row {
+    border-bottom: 1px solid var(--surface-border);
+  }
+
+  .button-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    width: 100%;
+  }
+  .button-row .ghost {
+    flex: 1;
+    min-width: 150px;
+  }
 
   .title { display: block; font-size: 14.5px; font-weight: 600; }
   .exp-badge {
@@ -1399,7 +2634,6 @@
     font: inherit;
     outline: none;
   }
-
   .select:focus {
     border-color: #6b8bff;
     box-shadow: 0 0 0 3px rgba(107, 139, 255, 0.18);
@@ -1427,7 +2661,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    padding: 12px 10px 10px;
+    padding: 14px 12px 12px;
     border-radius: 14px;
     border: 2px solid transparent;
     background: var(--p-bg);
@@ -1437,8 +2671,8 @@
   }
   .preset.active { border-color: var(--p-accent); }
   .preset-clock { display: block; font-size: 22px; font-weight: 800; letter-spacing: -0.05em; color: var(--p-accent); }
-  .preset-name { display: block; margin-top: 6px; font-size: 11.5px; font-weight: 600; opacity: 0.9; }
-  .preset-meta { display: block; margin-top: 2px; font-size: 10px; opacity: 0.55; }
+  .preset-name { display: block; margin-top: 6px; font-size: 12px; font-weight: 600; opacity: 0.9; }
+  .preset-meta { display: block; margin-top: 2px; font-size: 10.5px; opacity: 0.55; }
 
   .swatches { display: flex; gap: 10px; margin-top: 14px; }
   .swatch {
@@ -1466,18 +2700,85 @@
 
   .option-grid {
     display: grid;
-    gap: 8px;
+    gap: 10px;
     margin-top: 14px;
   }
   .option-grid.shapes { grid-template-columns: repeat(4, 1fr); }
-  .option-grid.styles { grid-template-columns: repeat(3, 1fr); }
+  .option-grid.styles { grid-template-columns: repeat(4, 1fr); }
+  .option-grid.design-styles { grid-template-columns: repeat(4, 1fr); }
+  .option-grid.corners { grid-template-columns: repeat(3, 1fr); }
+
+  .widget-design-preview {
+    width: 64px;
+    height: 36px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--accent);
+    border: 1px solid var(--surface-border);
+    background: var(--surface);
+  }
+  [data-preview-widget='matte'] .widget-design-preview {
+    background: rgba(18, 22, 32, 0.94);
+  }
+  [data-preview-widget='neon'] .widget-design-preview {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, rgba(14, 18, 28, 0.92));
+    box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  [data-preview-widget='minimal'] .widget-design-preview {
+    border-color: transparent;
+    background: rgba(12, 16, 24, 0.22);
+  }
+  .corner-preview {
+    width: 54px;
+    height: 28px;
+    border: 1.5px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  [data-preview-corner='rounded'] .corner-preview { border-radius: 10px; }
+  [data-preview-corner='pill'] .corner-preview { border-radius: 999px; }
+  [data-preview-corner='sharp'] .corner-preview { border-radius: 3px; }
+  .option-sub {
+    font-size: 10.5px;
+    color: var(--text-faint);
+  }
+
+  .size-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--surface-border);
+  }
+  .size-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .size-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+  .seg-group.compact {
+    margin-top: 0;
+    gap: 6px;
+  }
+  .seg-group.compact .seg-btn {
+    padding: 7px 6px;
+    font-size: 11.5px;
+  }
 
   .option-card {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 7px;
-    padding: 10px 6px;
+    padding: 12px 6px;
     border-radius: 12px;
     border: 1.5px solid var(--surface-border);
     background: var(--field);
@@ -1492,14 +2793,18 @@
   }
 
   .option-preview {
-    width: 28px;
-    height: 28px;
-    border-radius: calc(var(--icon-radius, 16px) * 0.5);
+    width: 32px;
+    height: 32px;
+    border-radius: calc(var(--icon-radius, 16px) * 0.54);
     display: grid;
     place-items: center;
     font-size: 12px;
     font-weight: 800;
     color: #fff;
+  }
+  .option-preview svg {
+    width: 16px;
+    height: 16px;
   }
   .shape-preview {
     background: color-mix(in srgb, var(--accent) 70%, #1e293b);
@@ -1514,6 +2819,18 @@
     );
     box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 45%, transparent);
   }
+  [data-preview-style='aurora'] .style-preview {
+    border: 1px solid color-mix(in srgb, var(--accent) 60%, rgba(255, 255, 255, 0.3));
+    background: linear-gradient(135deg, #ff3e66, var(--accent));
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  [data-preview-style='glass-orb'] .style-preview {
+    border: 1px solid rgba(255, 255, 255, 0.38);
+    background:
+      radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.48), transparent 55%),
+      linear-gradient(165deg, color-mix(in srgb, var(--accent) 52%, rgba(255, 255, 255, 0.16)), rgba(14, 18, 28, 0.88));
+    box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 36%, transparent);
+  }
   [data-preview-style='frosted'] .style-preview {
     border: 1px solid var(--surface-border);
     background: var(--control);
@@ -1524,6 +2841,11 @@
     background: rgba(10, 14, 22, 0.85);
     box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent);
   }
+  [data-preview-style='duotone'] .style-preview {
+    border: 1.5px solid color-mix(in srgb, var(--accent) 78%, transparent);
+    background: color-mix(in srgb, var(--accent) 16%, rgba(12, 16, 26, 0.6));
+    color: var(--accent);
+  }
   [data-preview-style='mono'] .style-preview {
     border: 1px solid var(--surface-border);
     background: rgba(148, 163, 184, 0.22);
@@ -1532,6 +2854,69 @@
   [data-preview-style='classic'] .style-preview {
     background: var(--accent);
     color: var(--on-accent);
+  }
+
+  .brand-section {
+    margin: 6px 0 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--surface-border);
+  }
+  .brand-heading {
+    display: block;
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-faint);
+  }
+  .brand-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 8px;
+  }
+  .brand-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    border: 1px solid var(--surface-border);
+    background: var(--field);
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.14s, background 0.14s, transform 0.14s;
+  }
+  .brand-chip:hover {
+    background: var(--control-hover);
+    border-color: color-mix(in srgb, var(--brand) 55%, var(--surface-border));
+    transform: translateY(-1px);
+  }
+  .brand-chip.pinned {
+    border-color: color-mix(in srgb, var(--brand) 55%, var(--surface-border));
+    background: color-mix(in srgb, var(--brand) 12%, var(--field));
+  }
+  .brand-chip img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+    flex: none;
+  }
+  .brand-chip span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+  }
+  .brand-chip small {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--brand);
   }
   .option-label {
     font-size: 11.5px;
@@ -1546,12 +2931,15 @@
     gap: 10px;
     margin-top: 14px;
   }
+  .widget-gallery.overview-grid {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
 
   .widget-card {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    padding: 12px;
+    padding: 13px;
     border-radius: 14px;
     border: 1.5px solid var(--surface-border);
     background: var(--field);
@@ -1613,15 +3001,8 @@
     color: var(--on-accent);
   }
 
-  .widget-name {
-    font-size: 13.5px;
-    font-weight: 700;
-  }
-  .widget-desc {
-    margin-top: 2px;
-    font-size: 11.5px;
-    color: var(--text-faint);
-  }
+  .widget-name { font-size: 13.5px; font-weight: 700; }
+  .widget-desc { margin-top: 2px; font-size: 11.5px; color: var(--text-faint); }
 
   .seg-group {
     display: grid;
@@ -1701,7 +3082,6 @@
     color: var(--text);
     cursor: pointer;
   }
-  .actions button:disabled { opacity: 0.3; cursor: default; }
   .actions .danger:hover { background: rgba(255, 82, 82, 0.2); }
   .grip {
     color: var(--text-faint);
@@ -1715,6 +3095,7 @@
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
+
   .modal-overlay {
     position: fixed;
     inset: 0;
@@ -1725,7 +3106,7 @@
     background: rgba(0, 0, 0, 0.6);
   }
   .modal {
-    width: min(420px, 100%);
+    width: min(440px, 100%);
     box-sizing: border-box;
     padding: 22px;
     border-radius: 18px;
@@ -1775,6 +3156,7 @@
   .modal-actions { display: flex; gap: 10px; margin-top: 18px; }
   .modal-actions .ghost,
   .modal-actions .primary { flex: 1; padding: 12px; }
+
   .add-url { display: flex; gap: 8px; margin-bottom: 10px; }
   .add-url input {
     flex: 1;
@@ -1785,6 +3167,7 @@
     background: var(--field);
     color: var(--text);
   }
+
   .primary {
     padding: 0 14px;
     border-radius: 10px;
@@ -1794,9 +3177,11 @@
     font-weight: 600;
     cursor: pointer;
   }
+  .primary.sm {
+    padding: 9px 14px;
+    font-size: 12.5px;
+  }
 
-  footer { margin-top: 8px; }
-  .settings-footer { display: flex; flex-direction: column; gap: 10px; }
   .ghost {
     width: 100%;
     padding: 12px;
@@ -1808,6 +3193,12 @@
     cursor: pointer;
   }
   .ghost:hover { background: var(--control-hover); }
+  .ghost.sm {
+    width: auto;
+    padding: 8px 12px;
+    font-size: 12.5px;
+  }
+
   .update-btn {
     width: auto;
     flex: none;
@@ -1815,6 +3206,12 @@
     font-size: 12.5px;
     white-space: nowrap;
   }
+  .danger-btn:hover {
+    background: rgba(255, 82, 82, 0.14);
+    border-color: rgba(255, 82, 82, 0.35);
+    color: #ff8a7d;
+  }
+
   .backup-actions {
     display: flex;
     gap: 10px;
@@ -1822,5 +3219,75 @@
   }
   .backup-actions .ghost {
     flex: 1;
+  }
+
+  .wallpaper-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .wp-card {
+    position: relative;
+    padding: 0;
+    height: 92px;
+    border-radius: 12px;
+    border: 2px solid var(--surface-border);
+    background: var(--wp-fallback, var(--field));
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color 0.14s, transform 0.14s;
+  }
+  .wp-card:hover { transform: translateY(-1px); border-color: var(--text-muted); }
+  .wp-card.active { border-color: var(--accent); }
+  .wp-card:disabled { opacity: 0.6; cursor: wait; }
+
+  .wp-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .wp-overlay {
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 16px 8px 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 4px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
+    color: #fff;
+  }
+
+  .wp-name {
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .wp-res {
+    font-size: 9.5px;
+    opacity: 0.8;
+    flex: none;
+  }
+
+  .wp-match-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 10px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .wp-match-row input {
+    accent-color: var(--accent);
+    width: 15px;
+    height: 15px;
   }
 </style>

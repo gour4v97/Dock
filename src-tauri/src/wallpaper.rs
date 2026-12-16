@@ -1,7 +1,9 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use tauri::Manager;
 
 const MAX_WALLPAPER_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_REMOTE_WALLPAPER_BYTES: usize = 32 * 1024 * 1024;
 
 #[cfg(target_os = "windows")]
 fn get_desktop_wallpaper_path() -> Result<PathBuf, String> {
@@ -140,9 +142,176 @@ pub async fn sample_wallpaper_accent() -> Result<String, String> {
         .map_err(|error| format!("Wallpaper sampling task failed: {error}"))?
 }
 
+fn is_safe_remote_wallpaper_url(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    let Some(rest) = trimmed.strip_prefix("https://") else {
+        return false;
+    };
+    let host_port = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if host_port.is_empty() || host_port.contains('@') {
+        return false;
+    }
+    let host = host_port
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if host.is_empty()
+        || !host.contains('.')
+        || host == "localhost"
+        || host.ends_with(".localhost")
+        || host.ends_with(".local")
+        || host.starts_with("127.")
+        || host.starts_with("10.")
+        || host.starts_with("192.168.")
+        || host.starts_with("169.254.")
+        || host.starts_with("0.")
+        || host.starts_with('[')
+    {
+        return false;
+    }
+    if let Some(second_octet) = host
+        .strip_prefix("172.")
+        .and_then(|s| s.split('.').next())
+        .and_then(|n| n.parse::<u8>().ok())
+    {
+        if (16..=31).contains(&second_octet) {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(target_os = "windows")]
+fn apply_windows_wallpaper(path: &Path) -> Result<(), String> {
+    use std::ffi::{c_void, OsStr};
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETDESKWALLPAPER,
+    };
+
+    let wide: Vec<u16> = OsStr::new(path).encode_wide().chain(Some(0)).collect();
+    let ok = unsafe {
+        SystemParametersInfoW(
+            SPI_SETDESKWALLPAPER,
+            0,
+            wide.as_ptr() as *mut c_void,
+            SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
+        )
+    };
+    if ok == 0 {
+        return Err("Windows rejected the wallpaper update".to_string());
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_windows_wallpaper(_path: &Path) -> Result<(), String> {
+    Err("Setting desktop wallpaper is only supported on Windows".to_string())
+}
+
+fn save_and_apply_wallpaper_bytes(app: &tauri::AppHandle, bytes: &[u8]) -> Result<String, String> {
+    use image::ImageFormat;
+
+    let decoded = image::load_from_memory(bytes)
+        .map_err(|error| format!("Could not decode wallpaper image: {error}"))?;
+
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("Could not locate app config directory: {error}"))?;
+    let dock_dir = config_dir.join("dock");
+    std::fs::create_dir_all(&dock_dir)
+        .map_err(|error| format!("Could not prepare wallpaper folder: {error}"))?;
+
+    let is_jpeg = bytes.starts_with(&[0xFF, 0xD8, 0xFF]);
+    let is_png = bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+
+    let target_path = if is_jpeg {
+        let p = dock_dir.join("wallpaper.jpg");
+        std::fs::write(&p, bytes).map_err(|e| format!("Could not save wallpaper: {e}"))?;
+        p
+    } else if is_png {
+        let p = dock_dir.join("wallpaper.png");
+        std::fs::write(&p, bytes).map_err(|e| format!("Could not save wallpaper: {e}"))?;
+        p
+    } else {
+        let p = dock_dir.join("wallpaper.png");
+        decoded
+            .save_with_format(&p, ImageFormat::Png)
+            .map_err(|e| format!("Could not encode wallpaper PNG: {e}"))?;
+        p
+    };
+
+    apply_windows_wallpaper(&target_path)?;
+    extract_accent_from_image_bytes(bytes)
+}
+
+#[tauri::command]
+pub async fn set_desktop_wallpaper_from_file(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let cleaned = path.trim().trim_matches('"');
+        let size = std::fs::metadata(cleaned)
+            .map_err(|error| format!("Could not read wallpaper file: {error}"))?
+            .len();
+        if size > MAX_WALLPAPER_BYTES {
+            return Err("Wallpaper file is too large (max 64 MB)".to_string());
+        }
+        let bytes = std::fs::read(cleaned)
+            .map_err(|error| format!("Could not read wallpaper file: {error}"))?;
+        save_and_apply_wallpaper_bytes(&app, &bytes)
+    })
+    .await
+    .map_err(|error| format!("Wallpaper task failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn set_desktop_wallpaper_from_url(
+    app: tauri::AppHandle,
+    url: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Read;
+        use std::time::Duration;
+
+        if !is_safe_remote_wallpaper_url(&url) {
+            return Err("Only public https:// image URLs are allowed".to_string());
+        }
+
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(20)))
+            .build()
+            .into();
+
+        let response = agent
+            .get(url.trim())
+            .call()
+            .map_err(|error| format!("Could not download wallpaper: {error}"))?;
+
+        let mut bytes = Vec::new();
+        response
+            .into_body()
+            .into_reader()
+            .take((MAX_REMOTE_WALLPAPER_BYTES + 1) as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|error| format!("Failed reading wallpaper response: {error}"))?;
+
+        if bytes.len() > MAX_REMOTE_WALLPAPER_BYTES {
+            return Err("Remote wallpaper is larger than 32 MB".to_string());
+        }
+
+        save_and_apply_wallpaper_bytes(&app, &bytes)
+    })
+    .await
+    .map_err(|error| format!("Wallpaper download task failed: {error}"))?
+}
+
 #[cfg(test)]
 mod tests {
-    use super::extract_accent_from_image_bytes;
+    use super::{extract_accent_from_image_bytes, is_safe_remote_wallpaper_url};
     use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
     use std::io::Cursor;
 
@@ -162,5 +331,17 @@ mod tests {
 
         let accent = extract_accent_from_image_bytes(&cursor.into_inner()).unwrap();
         assert_eq!(accent, "#408cff");
+    }
+
+    #[test]
+    fn validates_remote_wallpaper_urls() {
+        assert!(is_safe_remote_wallpaper_url(
+            "https://w.wallhaven.cc/full/ly/wallhaven-ly9qzq.jpg"
+        ));
+        assert!(!is_safe_remote_wallpaper_url("http://example.com/a.jpg"));
+        assert!(!is_safe_remote_wallpaper_url("https://localhost/a.jpg"));
+        assert!(!is_safe_remote_wallpaper_url("https://127.0.0.1/a.jpg"));
+        assert!(!is_safe_remote_wallpaper_url("https://192.168.1.5/a.jpg"));
+        assert!(!is_safe_remote_wallpaper_url("https://172.16.0.1/a.jpg"));
     }
 }
