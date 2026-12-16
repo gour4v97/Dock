@@ -68,6 +68,7 @@
   $: enabled = $settings.dock.enabled;
   $: magnify = $settings.dock.magnify;
   $: autoHide = $settings.dock.autoHide;
+  $: autoHideTaskbar = $settings.dock.autoHideTaskbar;
   $: monitorKey = $settings.dock.monitorKey;
   $: iconShape = $settings.dock.iconShape;
   $: iconStyle = $settings.dock.iconStyle;
@@ -78,6 +79,10 @@
   $: if (ready) {
     void invoke('set_dock_auto_hide', { enabled: autoHide });
     if (!autoHide) autoHidden = false;
+  }
+
+  $: if (ready) {
+    void invoke('set_taskbar_auto_hide', { enabled: autoHideTaskbar });
   }
 
   $: if (ready) {

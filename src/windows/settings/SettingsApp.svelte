@@ -144,6 +144,19 @@
   let autostart = false;
   let autostartBusy = false;
   let autostartError = '';
+  let taskbarError = '';
+
+  async function toggleTaskbarAutoHide(next: boolean) {
+    taskbarError = '';
+    patchDock({ autoHideTaskbar: next });
+    try {
+      await invoke('set_taskbar_auto_hide', { enabled: next });
+    } catch (error) {
+      taskbarError =
+        typeof error === 'string' ? error : 'Could not update Windows taskbar setting';
+      patchDock({ autoHideTaskbar: !next });
+    }
+  }
 
   async function toggleAutostart(next: boolean) {
     autostartBusy = true;
@@ -935,6 +948,24 @@
           type="checkbox"
           checked={$settings.dock.autoHide}
           on:change={(e) => patchDock({ autoHide: e.currentTarget.checked })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="row">
+      <div class="label">
+        <span class="title">Auto-hide Windows taskbar</span>
+        <span class="sub">Let the dock replace the taskbar cleanly (restored on Quit)</span>
+        {#if taskbarError}
+          <span class="sub error-note">{taskbarError}</span>
+        {/if}
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.dock.autoHideTaskbar}
+          on:change={(e) => void toggleTaskbarAutoHide(e.currentTarget.checked)}
         />
         <span class="track"></span>
       </label>

@@ -1,5 +1,6 @@
 mod icons;
 mod running;
+mod taskbar;
 mod wallpaper;
 
 use std::sync::{
@@ -337,6 +338,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(DockHitBounds::default())
         .manage(DockAutoHide::default())
+        .manage(taskbar::TaskbarState::default())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -348,6 +350,7 @@ pub fn run() {
             running::get_running_apps,
             running::resolve_shortcut_exe_hints,
             wallpaper::sample_wallpaper_accent,
+            taskbar::set_taskbar_auto_hide,
             set_vibrancy,
             set_dock_hit_rect,
             set_dock_auto_hide,
@@ -415,6 +418,11 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running dock");
+        .build(tauri::generate_context!())
+        .expect("error while building dock")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                taskbar::restore_taskbar_if_modified(app_handle);
+            }
+        });
 }
