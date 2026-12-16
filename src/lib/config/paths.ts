@@ -3,6 +3,7 @@ export const SETTINGS_FILE = 'dock/settings.json';
 
 export const SETTINGS_CHANGED_EVENT = 'dock://settings-changed';
 export const RUNNING_APPS_EVENT = 'dock://running-apps';
+export const DOCK_AUTO_HIDE_EVENT = 'dock://auto-hide';
 
 // Dock window
 export const DOCK_LABEL = 'dock';

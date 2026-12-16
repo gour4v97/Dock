@@ -48,6 +48,7 @@ export type Settings = {
   dock: {
     enabled: boolean;
     magnify: boolean;
+    autoHide: boolean;
     monitorKey: string;
     iconShape: IconShape;
     iconStyle: IconStyle;
@@ -92,6 +93,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dock: {
     enabled: true,
     magnify: true,
+    autoHide: true,
     monitorKey: 'primary',
     iconShape: 'rounded',
     iconStyle: 'brand-glow',

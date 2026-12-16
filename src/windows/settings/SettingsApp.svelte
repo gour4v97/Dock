@@ -838,6 +838,21 @@
       </label>
     </div>
 
+    <div class="row">
+      <div class="label">
+        <span class="title">Auto-hide when maximised</span>
+        <span class="sub">Slide the dock away when a window is maximised</span>
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.dock.autoHide}
+          on:change={(e) => patchDock({ autoHide: e.currentTarget.checked })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
     <div class="row column">
       <div class="label">
         <span class="title">Icon shape</span>
