@@ -148,7 +148,7 @@ Goal: press a hotkey anywhere, type, hit Enter, done. The existing `search` bar 
 
 Goal: not "a few floating windows" but an app a normal person installs, opens, understands and trusts. Today Settings is a fixed 440×640 window and `SettingsApp.svelte` is 1826 lines.
 
-- [ ] **S1. Single instance.**
+- [x] **S1. Single instance.**
   - Add `tauri-plugin-single-instance`. Starting Dock a second time must focus the Control Center instead of creating a second dock and second hit-test loop.
   - Commit: `feat(app): single instance`
 - [ ] **S2. Control Center main window.**

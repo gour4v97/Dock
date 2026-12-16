@@ -729,6 +729,9 @@ fn toggle_dock(app: &tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            open_settings(app);
+        }))
         .manage(DockRegion::default())
         .manage(taskbar::TaskbarState::default())
         .manage(taskbar::AppBarState::default())
