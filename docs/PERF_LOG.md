@@ -103,3 +103,20 @@ Audited and hardened the OS event replacements in `src-tauri/src/lib.rs`:
 | Polling `thread::sleep` loops (foreground / maximise / display) | `0` | **`0`** | Pure `GetMessageW` kernel blocking |
 | `dock.exe` idle CPU (60 s) | `0.219 s` (`0.030%`) | **`0.219 s` (`0.030%`)** | Shared event-driven architecture from P1 |
 | Auto-hide region when maximised (`GetWindowRgnBox`) | `SIMPLEREGION` (`6 px` edge strip) | **`SIMPLEREGION` (`45,162..990,170` at 125% DPI)** | Zero polling required |
+
+---
+
+## P4 — Imperative Spring Animation (`transform` & `opacity` Only)
+
+Replaced reactive array copies (`scales = [...nextScales]`) and `<DockItem scale={...}>` prop diffs in `DockApp.svelte` with in-place array updates writing `--scale` directly to `.slot` elements via `use:springSlot`. Removed `bottom`, `box-shadow`, and `filter` transitions/hover repaints on tiles and `.dock-bubble` in `DockItem.svelte` and `theme.css` so hover waves animate only `transform` and `opacity`.
+
+### Hover Trace Results (5.5 s Cursor Sweep across Visible Floating Dock, 144 Hz Display)
+
+| Metric | P0 Baseline | P4 Non-occluded Active Hover | Notes |
+|---|---:|---:|---|
+| Svelte per-frame array clone & prop diff | Yes (`scales = [...nextScales]`) | **0** | Direct `--scale` DOM write in `rAF` (`stepSpring`) |
+| Frame rate (`requestAnimationFrame`) | `144.0 fps` (avg `6.94 ms`, max `7.60 ms`) | **`144.0 fps`** (avg `6.94 ms`, max `7.60 ms`, **`0` dropped > 20 ms**) | Real cursor sweep across live dock (`alwaysOnTop = true` during test) |
+| `Layout` events during 5.5 s hover | — | **`2`** (`0.22 ms` total, `0.13 ms` max) | Only hover entry headroom, zero per-frame layout |
+| `FireAnimationFrame` max duration | `0.29 ms` | `0.46 ms` | Includes 125 active spring wave frames alongside probe |
+| `UpdateLayoutTree` / `Paint` max | `0.72 ms` / `0.31 ms` | `1.08 ms` / `0.20 ms` | Bubble opacity + `--scale` variable recalcs across tiles; `0` dropped frames |
+| `dock.exe` hover CPU | `0.344 s` (`0.438%`) | **`0.078 s` (`0.100%` machine)** | **−77%** vs P0 |

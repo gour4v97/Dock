@@ -7,7 +7,6 @@
   export let shortcut: Shortcut;
   export let size = DOCK_ITEM_SIZE;
   export let magnify = true;
-  export let scale = 1;
   export let running = false;
   export let onActivate: (() => void) | undefined = undefined;
 
@@ -26,7 +25,7 @@
   $: initial = shortcut.label.trim().charAt(0).toUpperCase();
 </script>
 
-<div class="tile-wrap" class:magnify style="--scale: {scale}">
+<div class="tile-wrap" class:magnify>
   <button
     class="tile"
     class:magnify
@@ -52,13 +51,19 @@
   }
 
   .tile-wrap.magnify .dock-bubble {
-    bottom: calc(100% + 8px + (var(--scale, 1) - 1) * 80px);
+    transform: translateX(-50%) translateY(calc(4px + (var(--scale, 1) - 1) * -80px)) scale(0.96);
+    will-change: transform, opacity;
   }
 
   .tile-wrap:hover .dock-bubble,
   .tile-wrap:focus-within .dock-bubble {
     opacity: 1;
     transform: translateX(-50%) translateY(0) scale(1);
+  }
+
+  .tile-wrap.magnify:hover .dock-bubble,
+  .tile-wrap.magnify:focus-within .dock-bubble {
+    transform: translateX(-50%) translateY(calc((var(--scale, 1) - 1) * -80px)) scale(1);
   }
 
   .tile {
@@ -74,7 +79,6 @@
     place-items: center;
     box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
     transform: translateY(calc((var(--scale, 1) - 1) * -24px)) scale(var(--scale, 1));
-    transition: box-shadow 0.16s ease, background 0.16s ease, border-color 0.16s ease;
     transform-origin: bottom center;
     will-change: transform;
   }
@@ -83,16 +87,11 @@
     width: 62%;
     height: 62%;
     object-fit: contain;
-    transition: filter 0.16s ease;
   }
 
   .letter {
     font-size: calc(var(--size) * 0.42);
     font-weight: 800;
-  }
-
-  .tile.magnify:hover {
-    box-shadow: 0 16px 28px rgba(0, 0, 0, 0.45);
   }
 
   /* Icon styles */
@@ -105,11 +104,6 @@
     );
     box-shadow: 0 8px 20px color-mix(in srgb, var(--brand) 42%, transparent),
       inset 0 1px 0 rgba(255, 255, 255, 0.26);
-  }
-
-  :global([data-icon-style='brand-glow']) .tile.magnify:hover {
-    box-shadow: 0 14px 28px color-mix(in srgb, var(--brand) 60%, transparent),
-      inset 0 1px 0 rgba(255, 255, 255, 0.34);
   }
 
   :global([data-icon-style='frosted']) .tile {
@@ -134,11 +128,6 @@
   :global(:root[data-theme='light']) :global([data-icon-style='neon-ring']) .tile {
     background: rgba(255, 255, 255, 0.88);
     color: var(--text);
-  }
-
-  :global([data-icon-style='neon-ring']) .tile.magnify:hover {
-    box-shadow: 0 0 22px color-mix(in srgb, var(--brand) 85%, transparent),
-      inset 0 0 12px color-mix(in srgb, var(--brand) 34%, transparent);
   }
 
   :global([data-icon-style='mono']) .tile {
@@ -172,11 +161,6 @@
     box-shadow:
       0 10px 22px color-mix(in srgb, var(--brand) 42%, transparent),
       inset 0 1px 0 rgba(255, 255, 255, 0.38);
-  }
-  :global([data-icon-style='aurora']) .tile.magnify:hover {
-    box-shadow:
-      0 14px 28px color-mix(in srgb, var(--brand) 58%, transparent),
-      inset 0 1px 0 rgba(255, 255, 255, 0.45);
   }
 
   :global([data-icon-style='glass-orb']) .tile {

@@ -216,18 +216,49 @@
 
   $: waveRadius = (metrics.itemSize + metrics.gap) * 2.2;
 
-  let scales: number[] = [];
-  let velocities: number[] = [];
-  let targetScales: number[] = [];
+  const scales: number[] = [];
+  const velocities: number[] = [];
+  const targetScales: number[] = [];
+  const slotEls: (HTMLElement | null)[] = [];
   let pointerX: number | null = null;
   let springFrame: number | null = null;
   let lastSpringTime = 0;
 
+  function applyScaleStyle(index: number, value: number) {
+    const el = slotEls[index];
+    if (el) {
+      el.style.setProperty('--scale', value === 1 ? '1' : value.toFixed(4));
+    }
+  }
+
+  function springSlot(node: HTMLElement, index: number) {
+    slotEls[index] = node;
+    applyScaleStyle(index, scales[index] ?? 1);
+    return {
+      update(nextIndex: number) {
+        if (slotEls[index] === node) slotEls[index] = null;
+        index = nextIndex;
+        slotEls[index] = node;
+        applyScaleStyle(index, scales[index] ?? 1);
+      },
+      destroy() {
+        if (slotEls[index] === node) slotEls[index] = null;
+      }
+    };
+  }
+
   function syncScaleArrays(count: number) {
     if (scales.length === count) return;
-    scales = Array.from({ length: count }, (_, i) => scales[i] ?? 1);
-    velocities = Array.from({ length: count }, (_, i) => velocities[i] ?? 0);
-    targetScales = Array.from({ length: count }, () => 1);
+    const prevLen = scales.length;
+    scales.length = count;
+    velocities.length = count;
+    targetScales.length = count;
+    slotEls.length = count;
+    for (let i = prevLen; i < count; i++) {
+      scales[i] = 1;
+      velocities[i] = 0;
+      targetScales[i] = 1;
+    }
   }
 
   $: syncScaleArrays(shortcuts.length + openApps.length);
@@ -241,12 +272,13 @@
     lastSpringTime = now;
 
     let active = false;
-    const nextScales = [...scales];
 
-    for (let i = 0; i < nextScales.length; i++) {
+    for (let i = 0; i < scales.length; i++) {
       const target = targetScales[i] ?? 1;
-      let s = nextScales[i] ?? 1;
+      let s = scales[i] ?? 1;
       let v = velocities[i] ?? 0;
+
+      if (s === target && v === 0) continue;
 
       const force = (target - s) * SPRING_STIFFNESS;
       v = (v + force * dt) * Math.max(0, 1 - SPRING_DAMPING * dt);
@@ -259,11 +291,10 @@
         active = true;
       }
 
-      nextScales[i] = s;
+      scales[i] = s;
       velocities[i] = v;
+      applyScaleStyle(i, s);
     }
-
-    scales = nextScales;
 
     if (active) {
       springFrame = requestAnimationFrame(stepSpring);
@@ -282,19 +313,22 @@
   function updateWaveTargets() {
     const total = shortcuts.length + openApps.length;
     if (!magnify || dragIndex !== null || pointerX === null) {
-      targetScales = Array.from({ length: total }, () => 1);
+      for (let i = 0; i < total; i++) targetScales[i] = 1;
     } else {
       const step = metrics.itemSize + metrics.gap;
       const openDividerOffset =
         shortcuts.length > 0 && openApps.length > 0 ? DOCK_DIVIDER_WIDTH + metrics.gap : 0;
-      targetScales = Array.from({ length: total }, (_, idx) => {
+      for (let idx = 0; idx < total; idx++) {
         const extra = idx >= shortcuts.length ? openDividerOffset : 0;
         const center = idx * step + extra + metrics.itemSize / 2;
-        const dist = Math.abs(pointerX! - center);
-        if (dist >= waveRadius) return 1;
-        const falloff = 0.5 * (1 + Math.cos((Math.PI * dist) / waveRadius));
-        return 1 + (WAVE_MAX_SCALE - 1) * falloff;
-      });
+        const dist = Math.abs(pointerX - center);
+        if (dist >= waveRadius) {
+          targetScales[idx] = 1;
+        } else {
+          const falloff = 0.5 * (1 + Math.cos((Math.PI * dist) / waveRadius));
+          targetScales[idx] = 1 + (WAVE_MAX_SCALE - 1) * falloff;
+        }
+      }
     }
     ensureSpringRunning();
   }
@@ -626,6 +660,7 @@
             class="slot"
             class:dragging={dragIndex === i}
             class:over={overIndex === i && dragIndex !== i}
+            use:springSlot={i}
             draggable="true"
             on:dragstart={() => {
               dragIndex = i;
@@ -645,7 +680,6 @@
               {shortcut}
               size={metrics.itemSize}
               {magnify}
-              scale={scales[i] ?? 1}
               running={isShortcutRunning(shortcut, runningExePaths, runningExeNames, lnkHintsCache)}
             />
           </div>
@@ -656,12 +690,11 @@
         {/if}
 
         {#each openApps as entry, j (entry.exePath)}
-          <div class="slot">
+          <div class="slot" use:springSlot={shortcuts.length + j}>
             <DockItem
               shortcut={toOpenShortcut(entry, openAppMeta)}
               size={metrics.itemSize}
               {magnify}
-              scale={scales[shortcuts.length + j] ?? 1}
               running={true}
               onActivate={() => focusOrMinimizeWindow(entry.hwnd)}
             />

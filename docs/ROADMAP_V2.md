@@ -70,7 +70,7 @@ These are from reading the code. Each is a strong suspect; P0 confirms with numb
   - Stretch: merge clock + calendar + weather into ONE transparent "widgets" window with several positioned panels.
   - Done when: with only the dock enabled, there is a single dock webview (plus the hidden launcher from L1); RAM and process count drop versus P0.
   - Commit: `perf(app): create widget windows on demand`
-- [ ] **P4. Animate without re-rendering.**
+- [x] **P4. Animate without re-rendering.**
   - In `DockApp.svelte`, keep `scales`/`velocities` in plain non-reactive arrays and write `transform: scale()` directly to each item's element (element refs, or one CSS custom property per item) from the `requestAnimationFrame` loop.
   - Only use `transform` and `opacity` for animated properties. Do not animate shadows, filters or layout.
   - Done when: DevTools Performance shows no Svelte component updates during hover, and 60 fps holds.

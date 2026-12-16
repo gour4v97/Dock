@@ -116,6 +116,6 @@ button, input, select {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.14s ease, transform 0.14s ease, bottom 0.16s ease;
+  transition: opacity 0.14s ease, transform 0.14s ease;
   z-index: 10;
 }
