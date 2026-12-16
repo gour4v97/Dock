@@ -62,7 +62,7 @@ Target look: GlassTab — dark frosted glass bar, brand-coloured tiles, calm clo
 
 ## Phase E — Ship it (~1–2 weekends)
 
-- [ ] **E1. GitHub Actions** building the Windows installer on every tag.
+- [x] **E1. GitHub Actions** building the Windows installer on every tag.
 - [ ] **E2. Installer + auto-updater** (Tauri NSIS bundle + updater plugin).
 - [ ] **E3. Onboarding wizard:** pick preset, pick apps, done in under 2 minutes.
 - [ ] **E4. Settings backup / restore** (JSON export, like GlassTab).
