@@ -350,22 +350,33 @@ fn start_dock_click_through_watcher(app: tauri::AppHandle) {
 
 fn open_settings(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("settings") {
+        let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
         return;
     }
 
-    let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-        .title("dock settings")
-        .inner_size(440.0, 640.0)
-        .resizable(false)
-        .center()
-        .build();
+    if let Ok(window) =
+        WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+            .title("Dock")
+            .inner_size(980.0, 680.0)
+            .min_inner_size(820.0, 560.0)
+            .resizable(true)
+            .center()
+            .build()
+    {
+        let _ = window.set_focus();
+    }
 }
 
 #[tauri::command]
 fn open_settings_window(app: tauri::AppHandle) {
     open_settings(&app);
+}
+
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
 }
 
 fn open_onboarding(app: &tauri::AppHandle) {
@@ -441,6 +452,14 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .on_window_event(|window, event| {
+            if window.label() == "settings" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             icons::extract_icon_data_url,
             icons::read_file_data_url,
@@ -459,12 +478,13 @@ pub fn run() {
             set_dock_auto_hide,
             open_settings_window,
             open_onboarding_window,
+            quit_app,
             export_settings_backup,
             import_settings_backup
         ])
         .setup(|app| {
             let settings_item =
-                MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
+                MenuItem::with_id(app, "settings", "Open Dock Studio…", true, None::<&str>)?;
             let dock_item =
                 CheckMenuItem::with_id(app, "dock", "Show Dock", true, true, None::<&str>)?;
             let show_item = MenuItem::with_id(app, "show", "Show Clock", true, None::<&str>)?;
@@ -485,6 +505,7 @@ pub fn run() {
             // Acrylic blur on all widget windows, following the theme.
             apply_vibrancy_all(app.handle(), "dark", "acrylic");
             apply_always_on_top_all(app.handle(), false);
+            open_settings(app.handle());
 
             #[cfg(target_os = "windows")]
             start_dock_click_through_watcher(app.handle().clone());
