@@ -47,7 +47,7 @@ Target look: GlassTab — dark frosted glass bar, brand-coloured tiles, calm clo
 ## Phase C — Widgets + theme completeness (~2 weekends)
 
 - [x] **C1. Widget gallery** in settings: enable/disable clock, weather, calendar, search.
-- [ ] **C2. Clock polish:** font weight, size, date line, 12/24h, GlassTab-style big thin numerals (Oswald-like).
+- [x] **C2. Clock polish:** font weight, size, date line, 12/24h, GlassTab-style big thin numerals (Oswald-like).
 - [ ] **C3. Presets that change more than colour:** Night Street / Neon / Studio set icon style + shape + blur + opacity together.
 - [ ] **C4. Wallpaper-sampled accent** (optional): pick accent from the current wallpaper.
 - [ ] **C5. Dock auto-hide + slide animation** when a window is maximised.

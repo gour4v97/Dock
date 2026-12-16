@@ -14,6 +14,8 @@ import { faviconUrlFor } from '../dock/icons';
 export type ShortcutKind = 'url' | 'app';
 export type IconShape = 'rounded' | 'squircle' | 'circle' | 'sharp';
 export type IconStyle = 'brand-glow' | 'frosted' | 'neon-ring' | 'mono' | 'classic';
+export type ClockWeight = 'thin' | 'regular' | 'bold';
+export type ClockSize = 'compact' | 'medium' | 'large';
 
 export type Shortcut = {
   id: string;
@@ -36,6 +38,9 @@ export type Settings = {
     x: number;
     y: number;
     use24Hour: boolean;
+    showDate: boolean;
+    weight: ClockWeight;
+    size: ClockSize;
     monitorKey: string;
   };
   dock: {
@@ -76,6 +81,9 @@ export const DEFAULT_SETTINGS: Settings = {
     x: 80,
     y: 80,
     use24Hour: false,
+    showDate: true,
+    weight: 'thin',
+    size: 'medium',
     monitorKey: 'primary'
   },
   dock: {

@@ -16,6 +16,8 @@
     DEFAULT_SETTINGS
   } from '../../lib/stores/settings';
   import type {
+    ClockSize,
+    ClockWeight,
     IconShape,
     IconStyle,
     Shortcut,
@@ -36,6 +38,18 @@
   $: applyTheme($settings);
 
   const accents = ['#6b8bff', '#8a7dff', '#4fd1c5', '#ff8a7d', '#ffd166', '#ffffff'];
+
+  const CLOCK_WEIGHTS: { id: ClockWeight; label: string }[] = [
+    { id: 'thin', label: 'Thin' },
+    { id: 'regular', label: 'Regular' },
+    { id: 'bold', label: 'Bold' }
+  ];
+
+  const CLOCK_SIZES: { id: ClockSize; label: string }[] = [
+    { id: 'compact', label: 'Compact' },
+    { id: 'medium', label: 'Medium' },
+    { id: 'large', label: 'Large' }
+  ];
 
   const ICON_SHAPES: { id: IconShape; label: string }[] = [
     { id: 'rounded', label: 'Rounded' },
@@ -437,6 +451,57 @@
         />
         <span class="track"></span>
       </label>
+    </div>
+
+    <div class="row">
+      <div class="label">
+        <span class="title">Show date line</span>
+        <span class="sub">Display weekday and date above the clock</span>
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.clock.showDate}
+          on:change={(e) => patchClock({ showDate: e.currentTarget.checked })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="row column">
+      <div class="label">
+        <span class="title">Clock numeral weight</span>
+        <span class="sub">Thin condensed look or heavier digits</span>
+      </div>
+      <div class="seg-group">
+        {#each CLOCK_WEIGHTS as w (w.id)}
+          <button
+            class="seg-btn"
+            class:active={$settings.clock.weight === w.id}
+            on:click={() => patchClock({ weight: w.id })}
+          >
+            {w.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="row column">
+      <div class="label">
+        <span class="title">Clock size</span>
+        <span class="sub">Scale the clock numerals</span>
+      </div>
+      <div class="seg-group">
+        {#each CLOCK_SIZES as sz (sz.id)}
+          <button
+            class="seg-btn"
+            class:active={$settings.clock.size === sz.id}
+            on:click={() => patchClock({ size: sz.id })}
+          >
+            {sz.label}
+          </button>
+        {/each}
+      </div>
     </div>
   </section>
 
@@ -1129,6 +1194,32 @@
     margin-top: 2px;
     font-size: 11.5px;
     color: var(--text-faint);
+  }
+
+  .seg-group {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .seg-btn {
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--field);
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.14s, border-color 0.14s, color 0.14s;
+  }
+  .seg-btn:hover { background: var(--control-hover); color: var(--text); }
+  .seg-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
   }
 
   .shortcut-list {

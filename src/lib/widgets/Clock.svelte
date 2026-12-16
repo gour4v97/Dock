@@ -19,18 +19,35 @@
   let lastMonitorKey = '';
 
   $: use24Hour = $settings.clock.use24Hour;
+  $: showDate = $settings.clock.showDate;
+  $: weight = $settings.clock.weight;
+  $: size = $settings.clock.size;
   $: locked = $settings.locked;
   $: monitorKey = $settings.clock.monitorKey;
 
-  $: time = now.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: !use24Hour
-  });
+  const WEIGHT_VALUES: Record<typeof weight, number> = {
+    thin: 300,
+    regular: 400,
+    bold: 700
+  };
+
+  const SIZE_VALUES: Record<typeof size, number> = {
+    compact: 68,
+    medium: 88,
+    large: 104
+  };
+
+  $: hoursRaw = now.getHours();
+  $: displayHour = use24Hour
+    ? String(hoursRaw).padStart(2, '0')
+    : String(hoursRaw % 12 || 12);
+  $: displayMinute = String(now.getMinutes()).padStart(2, '0');
+  $: meridiem = use24Hour ? '' : hoursRaw >= 12 ? 'PM' : 'AM';
+  $: timeText = `${displayHour}:${displayMinute}`;
 
   $: date = now.toLocaleDateString([], {
     weekday: 'long',
-    month: 'long',
+    month: 'short',
     day: 'numeric'
   });
 
@@ -122,12 +139,18 @@
 <section
   class="clock-card surface"
   class:locked
+  style="--clock-weight: {WEIGHT_VALUES[weight] ?? 300}; --clock-size: {SIZE_VALUES[size] ?? 88}px"
   on:mousedown={startDrag}
   aria-label="Desktop clock"
 >
-  <WeatherLine {date} />
+  <WeatherLine {date} {showDate} />
 
-  <div class="time">{time}</div>
+  <div class="time-row">
+    <span class="time">{timeText}</span>
+    {#if meridiem}
+      <span class="meridiem">{meridiem}</span>
+    {/if}
+  </div>
 
   <div class="hint">
     {locked ? 'Position locked' : 'Drag to move · open settings from the tray'}
@@ -139,8 +162,12 @@
     width: 340px;
     min-height: 220px;
     box-sizing: border-box;
-    padding: 20px 26px 24px;
+    padding: 20px 24px 20px;
     border-radius: 30px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     cursor: grab;
   }
 
@@ -152,17 +179,41 @@
     cursor: default;
   }
 
+  .time-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 8px;
+  }
+
   .time {
     color: var(--accent);
-    font-size: 88px;
-    line-height: 0.9;
-    font-weight: 800;
-    letter-spacing: -0.08em;
+    font-family: 'Oswald', 'Bahnschrift', 'Segoe UI Variable Display', var(--font), sans-serif;
+    font-size: var(--clock-size, 88px);
+    line-height: 0.94;
+    font-weight: var(--clock-weight, 300);
+    font-variation-settings: 'wght' var(--clock-weight, 300), 'wdth' 82;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  .meridiem {
+    color: var(--text-muted);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    opacity: 0.78;
   }
 
   .hint {
-    margin-top: 18px;
+    margin-top: 14px;
     color: var(--text-faint);
-    font-size: 12.5px;
+    font-size: 12px;
+    opacity: 0;
+    transition: opacity 0.16s ease;
+  }
+
+  .clock-card:hover .hint {
+    opacity: 1;
   }
 </style>
