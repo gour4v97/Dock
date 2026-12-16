@@ -58,7 +58,7 @@ These are from reading the code. Each is a strong suspect; P0 confirms with numb
   - Done when: there is no `loop` with `thread::sleep` for the cursor in `lib.rs`, idle CPU of `dock.exe` reads 0%, and these V1 checks still pass: A1 (blur matches rounded bar), A2 (click through the empty area), C5 (auto-hide and reveal), B6 (magnification).
   - Fallback: if `SetWindowRgn` breaks the Acrylic/Mica shape or anti-aliasing on the rounded corners, use a layered window with per-pixel alpha hit-testing, or `WM_NCHITTEST` returning `HTTRANSPARENT` outside the bar rect (handled in a window subclass, still no polling).
   - Commit: `perf(dock): remove cursor polling, use window region`
-- [ ] **P2. Event-driven replacements for the rest of the old loop.** The same thread also did these jobs on a timer, so they need a home before the thread is gone (do this in the same PR as P1 if the agent can, otherwise immediately after).
+- [x] **P2. Event-driven replacements for the rest of the old loop.** The same thread also did these jobs on a timer, so they need a home before the thread is gone (do this in the same PR as P1 if the agent can, otherwise immediately after).
   - Foreground tracking (`running::record_external_foreground`): `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` on a small thread with a message loop.
   - Maximised-window check for auto-hide: re-evaluate on foreground change and on `EVENT_OBJECT_LOCATIONCHANGE` / minimize-restore events of the foreground window, instead of every 300 ms.
   - Monitor topology (`DISPLAYS_CHANGED_EVENT`): react to `WM_DISPLAYCHANGE` / Tauri's scale-factor and monitor events instead of a periodic check.

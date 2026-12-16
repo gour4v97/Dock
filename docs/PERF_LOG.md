@@ -86,3 +86,20 @@ Replaced the 16–25 ms cursor polling thread (`start_dock_click_through_watcher
 - Hit-test above bar (`top + 10`) & left margin (`left + 10`): hits underlying IDE/taskbar (`emptyHitsDock: false`)
 - Hit-test on bar (`bottom - 30`): hits Dock WebView2 renderer child HWND (`Chrome_RenderWidgetHostHWND`)
 - Residual `0.219 s` `dock.exe` idle CPU comes from the remaining 2 s `running.rs` poll (addressed in **P6**).
+
+---
+
+## P2 — Event-Driven Foreground, Maximise & Display Tracking
+
+Audited and hardened the OS event replacements in `src-tauri/src/lib.rs`:
+
+- **Repo-wide `sleep` audit:** only `src-tauri/src/running.rs:358` (`Duration::from_secs(2)` for running-app snapshots, scoped for **P6**) remains; `0` polling `thread::sleep` loops exist for cursor tracking, foreground tracking, maximised checks, or monitor topology.
+- **Foreground tracking (`running::record_external_foreground`):** driven by `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` (filtering out Dock's own PID at startup and `dock_hwnd` on focus events).
+- **Maximised-window auto-hide:** re-evaluated on `EVENT_SYSTEM_FOREGROUND`, `EVENT_SYSTEM_MINIMIZESTART..=EVENT_SYSTEM_MINIMIZEEND`, and foreground-only `EVENT_OBJECT_LOCATIONCHANGE` gated by `LAST_FG_STATE` (`hwnd`, `IsZoomed`, `IsIconic`, `HMONITOR`) so animation/caret moves skip `EnumWindows`.
+- **Monitor & work-area topology (`DISPLAYS_CHANGED_EVENT`):** driven by an invisible `DockEventSink` top-level window handling `WM_DISPLAYCHANGE`, `WM_DPICHANGED`, and `WM_SETTINGCHANGE` (`SPI_SETWORKAREA`) plus Tauri `ScaleFactorChanged` events on `dock`.
+
+| Metric | P1 After | P2 Verified | Notes |
+|---|---:|---:|---|
+| Polling `thread::sleep` loops (foreground / maximise / display) | `0` | **`0`** | Pure `GetMessageW` kernel blocking |
+| `dock.exe` idle CPU (60 s) | `0.219 s` (`0.030%`) | **`0.219 s` (`0.030%`)** | Shared event-driven architecture from P1 |
+| Auto-hide region when maximised (`GetWindowRgnBox`) | `SIMPLEREGION` (`6 px` edge strip) | **`SIMPLEREGION` (`45,162..990,170` at 125% DPI)** | Zero polling required |

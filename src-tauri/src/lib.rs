@@ -442,10 +442,11 @@ fn start_dock_event_watcher(app: tauri::AppHandle) {
     use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW,
-        IsIconic, IsZoomed, RegisterClassW, TranslateMessage, EVENT_OBJECT_LOCATIONCHANGE,
-        EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, MSG,
-        OBJID_WINDOW, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_DISPLAYCHANGE,
-        WM_DPICHANGED, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+        GetWindowThreadProcessId, IsIconic, IsZoomed, RegisterClassW, TranslateMessage,
+        EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
+        EVENT_SYSTEM_MINIMIZESTART, MSG, OBJID_WINDOW, SPI_SETWORKAREA, WINEVENT_OUTOFCONTEXT,
+        WINEVENT_SKIPOWNPROCESS, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE, WNDCLASSW,
+        WS_EX_TOOLWINDOW, WS_POPUP,
     };
 
     let _ = EVENT_APP.set(app.clone());
@@ -528,7 +529,10 @@ fn start_dock_event_watcher(app: tauri::AppHandle) {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
-        if msg == WM_DISPLAYCHANGE || msg == WM_DPICHANGED {
+        let is_display_or_workarea = msg == WM_DISPLAYCHANGE
+            || msg == WM_DPICHANGED
+            || (msg == WM_SETTINGCHANGE && wparam as u32 == SPI_SETWORKAREA);
+        if is_display_or_workarea {
             if let Some(app) = EVENT_APP.get() {
                 let current = display_topology_signature();
                 let changed = if let Ok(mut guard) = LAST_TOPOLOGY.lock() {
@@ -541,7 +545,7 @@ fn start_dock_event_watcher(app: tauri::AppHandle) {
                 } else {
                     true
                 };
-                if changed {
+                if changed || msg == WM_DISPLAYCHANGE {
                     let _ = app.emit(DISPLAYS_CHANGED_EVENT, ());
                 }
                 sync_dock_region_and_auto_hide(app, true);
@@ -554,8 +558,21 @@ fn start_dock_event_watcher(app: tauri::AppHandle) {
         unsafe {
             let fg = GetForegroundWindow();
             if !fg.is_null() {
-                LAST_FG_HWND.store(fg as isize, Ordering::Relaxed);
-                running::record_external_foreground(fg as isize);
+                let mut fg_pid: u32 = 0;
+                GetWindowThreadProcessId(fg, &mut fg_pid);
+                if fg_pid != std::process::id() {
+                    LAST_FG_HWND.store(fg as isize, Ordering::Relaxed);
+                    running::record_external_foreground(fg as isize);
+                    let snap = (
+                        fg as isize,
+                        IsZoomed(fg),
+                        IsIconic(fg),
+                        MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) as isize,
+                    );
+                    if let Ok(mut guard) = LAST_FG_STATE.lock() {
+                        *guard = Some(snap);
+                    }
+                }
             }
             sync_dock_region_and_auto_hide(&app, true);
 
@@ -727,6 +744,23 @@ pub fn run() {
                     let _ = window.hide();
                 }
             } else if window.label() == "dock" {
+                #[cfg(target_os = "windows")]
+                if matches!(event, tauri::WindowEvent::ScaleFactorChanged { .. }) {
+                    let current = display_topology_signature();
+                    let changed = if let Ok(mut guard) = LAST_TOPOLOGY.lock() {
+                        if *guard != Some(current) {
+                            *guard = Some(current);
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+                    if changed {
+                        let _ = window.app_handle().emit(DISPLAYS_CHANGED_EVENT, ());
+                    }
+                }
                 if matches!(
                     event,
                     tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
