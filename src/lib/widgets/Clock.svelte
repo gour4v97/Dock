@@ -1,11 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getCurrentWindow, PhysicalPosition } from '@tauri-apps/api/window';
+  import { listen } from '@tauri-apps/api/event';
   import { settings, patchClock } from '../stores/settings';
+  import { DISPLAYS_CHANGED_EVENT } from '../config/paths';
   import WeatherLine from './WeatherLine.svelte';
   import {
     clampPhysicalRectToMonitor,
     getDefaultClockPosition,
+    placeWindowPhysical,
     resolveMonitor
   } from '../system/monitors';
 
@@ -17,6 +20,7 @@
   let now = new Date();
   let ready = false;
   let lastMonitorKey = '';
+  let applyingBounds = false;
 
   $: use24Hour = $settings.clock.use24Hour;
   $: showDate = $settings.clock.showDate;
@@ -63,11 +67,13 @@
 
     let unlistenMove: (() => void) | undefined;
     let unlistenScale: (() => void) | undefined;
+    let unlistenDisplays: (() => void) | undefined;
 
     (async () => {
       await restoreSavedPosition();
 
       unlistenMove = await appWindow.onMoved(({ payload }) => {
+        if (applyingBounds) return;
         patchClock({
           x: Math.round(payload.x),
           y: Math.round(payload.y)
@@ -75,6 +81,10 @@
       });
 
       unlistenScale = await appWindow.onScaleChanged(() => {
+        void restoreSavedPosition();
+      });
+
+      unlistenDisplays = await listen(DISPLAYS_CHANGED_EVENT, () => {
         void restoreSavedPosition();
       });
 
@@ -86,6 +96,7 @@
       window.clearInterval(timer);
       unlistenMove?.();
       unlistenScale?.();
+      unlistenDisplays?.();
     };
   });
 
@@ -99,8 +110,9 @@
       return;
     }
 
-    const width = Math.round(CLOCK_WIDTH_LOGICAL * monitor.scaleFactor);
-    const height = Math.round(CLOCK_HEIGHT_LOGICAL * monitor.scaleFactor);
+    const scale = monitor.scaleFactor || 1;
+    const width = Math.round(CLOCK_WIDTH_LOGICAL * scale);
+    const height = Math.round(CLOCK_HEIGHT_LOGICAL * scale);
 
     const clamped = clampPhysicalRectToMonitor(
       $settings.clock.x,
@@ -110,7 +122,12 @@
       monitor
     );
 
-    await appWindow.setPosition(new PhysicalPosition(clamped.x, clamped.y));
+    applyingBounds = true;
+    try {
+      await placeWindowPhysical(appWindow, clamped.x, clamped.y, width, height);
+    } finally {
+      applyingBounds = false;
+    }
 
     if (clamped.x !== $settings.clock.x || clamped.y !== $settings.clock.y) {
       patchClock(clamped);
@@ -122,9 +139,17 @@
 
     if (!monitor) return;
 
+    const scale = monitor.scaleFactor || 1;
+    const width = Math.round(CLOCK_WIDTH_LOGICAL * scale);
+    const height = Math.round(CLOCK_HEIGHT_LOGICAL * scale);
     const position = getDefaultClockPosition(monitor);
 
-    await appWindow.setPosition(new PhysicalPosition(position.x, position.y));
+    applyingBounds = true;
+    try {
+      await placeWindowPhysical(appWindow, position.x, position.y, width, height);
+    } finally {
+      applyingBounds = false;
+    }
     patchClock(position);
   }
 

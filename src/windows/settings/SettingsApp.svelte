@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
+  import { DISPLAYS_CHANGED_EVENT } from '../../lib/config/paths';
   import {
     settings,
     initSettings,
@@ -133,10 +135,21 @@
     }
   }
 
-  onMount(async () => {
-    await initSettings();
-    ready = true;
-    await loadDisplays();
+  onMount(() => {
+    let unlistenDisplays: (() => void) | undefined;
+
+    (async () => {
+      await initSettings();
+      ready = true;
+      await loadDisplays();
+      unlistenDisplays = await listen(DISPLAYS_CHANGED_EVENT, () => {
+        void loadDisplays();
+      });
+    })();
+
+    return () => {
+      unlistenDisplays?.();
+    };
   });
 
   function applyPreset(p: Preset) {
@@ -579,6 +592,11 @@
         {#each monitorOptions as option}
           <option value={option.key}>{option.label}</option>
         {/each}
+        {#if !monitorOptions.some((o) => o.key === $settings.clock.monitorKey)}
+          <option value={$settings.clock.monitorKey}>
+            {$settings.clock.monitorKey} (disconnected — using primary)
+          </option>
+        {/if}
       </select>
     </div>
 
@@ -596,6 +614,11 @@
         {#each monitorOptions as option}
           <option value={option.key}>{option.label}</option>
         {/each}
+        {#if !monitorOptions.some((o) => o.key === $settings.dock.monitorKey)}
+          <option value={$settings.dock.monitorKey}>
+            {$settings.dock.monitorKey} (disconnected — using primary)
+          </option>
+        {/if}
       </select>
     </div>
 
@@ -618,6 +641,11 @@
         {#each monitorOptions as option}
           <option value={option.key}>{option.label}</option>
         {/each}
+        {#if !monitorOptions.some((o) => o.key === $settings.search.monitorKey)}
+          <option value={$settings.search.monitorKey}>
+            {$settings.search.monitorKey} (disconnected — using primary)
+          </option>
+        {/if}
       </select>
     </div>
 
@@ -671,6 +699,11 @@
         {#each monitorOptions as option}
           <option value={option.key}>{option.label}</option>
         {/each}
+        {#if !monitorOptions.some((o) => o.key === $settings.calendar.monitorKey)}
+          <option value={$settings.calendar.monitorKey}>
+            {$settings.calendar.monitorKey} (disconnected — using primary)
+          </option>
+        {/if}
       </select>
     </div>
 

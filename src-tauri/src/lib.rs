@@ -13,6 +13,7 @@ use tauri::{
 };
 
 const DOCK_AUTO_HIDE_EVENT: &str = "dock://auto-hide";
+const DISPLAYS_CHANGED_EVENT: &str = "dock://displays-changed";
 
 // The dock window is larger than its rounded bar (for hover-magnify overflow),
 // and DWM Acrylic paints the full HWND rectangle, so keep Acrylic off the dock.
@@ -164,6 +165,23 @@ fn has_maximized_window_on_monitor(dock_window: &tauri::WebviewWindow) -> bool {
 }
 
 #[cfg(target_os = "windows")]
+fn display_topology_signature() -> (i32, i32, i32, i32, i32) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, SM_CMONITORS, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+        SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    };
+    unsafe {
+        (
+            GetSystemMetrics(SM_CMONITORS),
+            GetSystemMetrics(SM_XVIRTUALSCREEN),
+            GetSystemMetrics(SM_YVIRTUALSCREEN),
+            GetSystemMetrics(SM_CXVIRTUALSCREEN),
+            GetSystemMetrics(SM_CYVIRTUALSCREEN),
+        )
+    }
+}
+
+#[cfg(target_os = "windows")]
 fn start_dock_click_through_watcher(app: tauri::AppHandle) {
     use std::time::{Duration, Instant};
     use windows_sys::Win32::Foundation::POINT;
@@ -175,8 +193,19 @@ fn start_dock_click_through_watcher(app: tauri::AppHandle) {
         let mut last_auto_hidden: Option<bool> = None;
         let mut has_maximized = false;
         let mut last_max_check = Instant::now() - Duration::from_secs(1);
+        let mut last_topology = display_topology_signature();
+        let mut last_topology_check = Instant::now();
 
         loop {
+            if last_topology_check.elapsed() >= Duration::from_millis(500) {
+                let current_topology = display_topology_signature();
+                if current_topology != last_topology {
+                    last_topology = current_topology;
+                    let _ = app.emit(DISPLAYS_CHANGED_EVENT, ());
+                }
+                last_topology_check = Instant::now();
+            }
+
             let Some(window) = app.get_webview_window("dock") else {
                 break;
             };

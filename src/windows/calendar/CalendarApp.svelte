@@ -1,18 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import {
-    getCurrentWindow,
-    PhysicalPosition,
-    PhysicalSize
-  } from '@tauri-apps/api/window';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { listen } from '@tauri-apps/api/event';
   import {
     settings,
     initSettings,
     patchCalendar
   } from '../../lib/stores/settings';
+  import { DISPLAYS_CHANGED_EVENT } from '../../lib/config/paths';
   import {
     clampPhysicalRectToMonitor,
     getDefaultCalendarPosition,
+    placeWindowPhysical,
     resolveMonitor
   } from '../../lib/system/monitors';
   import { applyTheme } from '../../lib/theme/theme';
@@ -39,6 +38,7 @@
   let viewMonth = now.getMonth();
   let ready = false;
   let lastMonitorKey = '';
+  let applyingBounds = false;
 
   $: enabled = $settings.calendar.enabled;
   $: monitorKey = $settings.calendar.monitorKey;
@@ -71,6 +71,7 @@
     }, 60_000);
 
     const unlistenMove = await appWindow.onMoved(({ payload }) => {
+      if (applyingBounds) return;
       patchCalendar({
         x: Math.round(payload.x),
         y: Math.round(payload.y)
@@ -81,10 +82,15 @@
       void restorePosition();
     });
 
+    const unlistenDisplays = await listen(DISPLAYS_CHANGED_EVENT, () => {
+      void restorePosition();
+    });
+
     return () => {
       window.clearInterval(timer);
       unlistenMove();
       unlistenScale();
+      unlistenDisplays();
     };
   });
 
@@ -137,14 +143,9 @@
 
     if (!monitor) return;
 
-    const width = Math.round(
-      WINDOW_WIDTH * monitor.scaleFactor
-    );
-    const height = Math.round(
-      WINDOW_HEIGHT * monitor.scaleFactor
-    );
-
-    await appWindow.setSize(new PhysicalSize(width, height));
+    const scale = monitor.scaleFactor || 1;
+    const width = Math.round(WINDOW_WIDTH * scale);
+    const height = Math.round(WINDOW_HEIGHT * scale);
 
     const savedX = $settings.calendar.x;
     const savedY = $settings.calendar.y;
@@ -164,9 +165,12 @@
             monitor
           );
 
-    await appWindow.setPosition(
-      new PhysicalPosition(position.x, position.y)
-    );
+    applyingBounds = true;
+    try {
+      await placeWindowPhysical(appWindow, position.x, position.y, width, height);
+    } finally {
+      applyingBounds = false;
+    }
 
     if (position.x !== savedX || position.y !== savedY) {
       patchCalendar(position);
@@ -177,18 +181,21 @@
     const monitor = await resolveMonitor($settings.calendar.monitorKey);
     if (!monitor) return;
 
-    const width = Math.round(WINDOW_WIDTH * monitor.scaleFactor);
-    const height = Math.round(WINDOW_HEIGHT * monitor.scaleFactor);
+    const scale = monitor.scaleFactor || 1;
+    const width = Math.round(WINDOW_WIDTH * scale);
+    const height = Math.round(WINDOW_HEIGHT * scale);
     const position = getDefaultCalendarPosition(
       monitor,
       WINDOW_WIDTH,
       WINDOW_HEIGHT
     );
 
-    await appWindow.setSize(new PhysicalSize(width, height));
-    await appWindow.setPosition(
-      new PhysicalPosition(position.x, position.y)
-    );
+    applyingBounds = true;
+    try {
+      await placeWindowPhysical(appWindow, position.x, position.y, width, height);
+    } finally {
+      applyingBounds = false;
+    }
 
     patchCalendar(position);
   }

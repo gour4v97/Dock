@@ -28,7 +28,8 @@
     DOCK_UTIL_GAP,
     DOCK_UTIL_SIZE,
     RUNNING_APPS_EVENT,
-    DOCK_AUTO_HIDE_EVENT
+    DOCK_AUTO_HIDE_EVENT,
+    DISPLAYS_CHANGED_EVENT
   } from '../../lib/config/paths';
 
   $: applyTheme($settings);
@@ -374,6 +375,12 @@
       if (autoHidden) clearWaveHover();
     });
 
+    const unlistenDisplays = await listen(DISPLAYS_CHANGED_EVENT, () => {
+      void positionDock($settings.dock.shortcuts.length, $settings.dock.monitorKey).then(
+        syncHitRect
+      );
+    });
+
     void invoke<RunningAppsSnapshot>('get_running_apps')
       .then(applyRunningSnapshot)
       .catch((error) => console.error('Could not query running apps', error));
@@ -381,6 +388,7 @@
     const appWindow = getCurrentWindow();
 
     await positionDock($settings.dock.shortcuts.length, $settings.dock.monitorKey);
+    lastPositionKey = `${$settings.dock.shortcuts.length}:${$settings.dock.monitorKey}`;
     syncHitRect();
 
     const rootObserver = new ResizeObserver(syncHitRect);
@@ -397,6 +405,7 @@
       if (springFrame !== null) cancelAnimationFrame(springFrame);
       unlistenRunning();
       unlistenAutoHide();
+      unlistenDisplays();
       rootObserver.disconnect();
       unlistenScale();
     };

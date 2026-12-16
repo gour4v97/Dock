@@ -1,19 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import {
-    getCurrentWindow,
-    PhysicalPosition,
-    PhysicalSize
-  } from '@tauri-apps/api/window';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { listen } from '@tauri-apps/api/event';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import {
     settings,
     initSettings,
     patchSearch
   } from '../../lib/stores/settings';
+  import { DISPLAYS_CHANGED_EVENT } from '../../lib/config/paths';
   import {
     clampPhysicalRectToMonitor,
     getDefaultSearchPosition,
+    placeWindowPhysical,
     resolveMonitor
   } from '../../lib/system/monitors';
   import { applyTheme } from '../../lib/theme/theme';
@@ -28,6 +27,7 @@
   let query = '';
   let ready = false;
   let lastMonitorKey = '';
+  let applyingBounds = false;
 
   $: enabled = $settings.search.enabled;
   $: monitorKey = $settings.search.monitorKey;
@@ -50,6 +50,7 @@
     ready = true;
 
     const unlistenMove = await appWindow.onMoved(({ payload }) => {
+      if (applyingBounds) return;
       patchSearch({
         x: Math.round(payload.x),
         y: Math.round(payload.y)
@@ -60,9 +61,14 @@
       void restorePosition();
     });
 
+    const unlistenDisplays = await listen(DISPLAYS_CHANGED_EVENT, () => {
+      void restorePosition();
+    });
+
     return () => {
       unlistenMove();
       unlistenScale();
+      unlistenDisplays();
     };
   });
 
@@ -70,10 +76,9 @@
     const monitor = await resolveMonitor($settings.search.monitorKey);
     if (!monitor) return;
 
-    const width = Math.round(WINDOW_WIDTH * monitor.scaleFactor);
-    const height = Math.round(WINDOW_HEIGHT * monitor.scaleFactor);
-
-    await appWindow.setSize(new PhysicalSize(width, height));
+    const scale = monitor.scaleFactor || 1;
+    const width = Math.round(WINDOW_WIDTH * scale);
+    const height = Math.round(WINDOW_HEIGHT * scale);
 
     const savedX = $settings.search.x;
     const savedY = $settings.search.y;
@@ -93,9 +98,12 @@
             monitor
           );
 
-    await appWindow.setPosition(
-      new PhysicalPosition(position.x, position.y)
-    );
+    applyingBounds = true;
+    try {
+      await placeWindowPhysical(appWindow, position.x, position.y, width, height);
+    } finally {
+      applyingBounds = false;
+    }
 
     if (position.x !== savedX || position.y !== savedY) {
       patchSearch(position);
@@ -106,18 +114,21 @@
     const monitor = await resolveMonitor($settings.search.monitorKey);
     if (!monitor) return;
 
-    const width = Math.round(WINDOW_WIDTH * monitor.scaleFactor);
-    const height = Math.round(WINDOW_HEIGHT * monitor.scaleFactor);
+    const scale = monitor.scaleFactor || 1;
+    const width = Math.round(WINDOW_WIDTH * scale);
+    const height = Math.round(WINDOW_HEIGHT * scale);
     const position = getDefaultSearchPosition(
       monitor,
       WINDOW_WIDTH,
       WINDOW_HEIGHT
     );
 
-    await appWindow.setSize(new PhysicalSize(width, height));
-    await appWindow.setPosition(
-      new PhysicalPosition(position.x, position.y)
-    );
+    applyingBounds = true;
+    try {
+      await placeWindowPhysical(appWindow, position.x, position.y, width, height);
+    } finally {
+      applyingBounds = false;
+    }
 
     patchSearch(position);
   }
