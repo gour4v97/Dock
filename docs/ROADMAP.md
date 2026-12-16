@@ -36,7 +36,7 @@ Target look: GlassTab — dark frosted glass bar, brand-coloured tiles, calm clo
 ## Phase B — Make it look like GlassTab (~1–2 weekends)
 
 - [x] **B1. Icon shapes.** Setting `iconShape`: rounded / squircle / circle / sharp via a `data-icon-shape` attribute and CSS radius variable.
-- [ ] **B2. Icon styles.** Setting `iconStyle`: brand-glow / frosted / neon-ring / mono / classic via `data-icon-style`. Brand colour comes from the icon's dominant colour (extract once, cache).
+- [x] **B2. Icon styles.** Setting `iconStyle`: brand-glow / frosted / neon-ring / mono / classic via `data-icon-style`. Brand colour comes from the icon's dominant colour (extract once, cache).
 - [ ] **B3. Settings UI** for B1 + B2 with live preview in the dock.
 - [ ] **B4. Utility buttons.** A divider, then Settings (gear) and + (add) buttons inside the bar.
 - [ ] **B5. Custom label bubble** replacing the native `title` tooltip (dark glass pill above the tile).

@@ -20,7 +20,7 @@
 <button
   class="tile"
   class:magnify
-  style="--size: {DOCK_ITEM_SIZE}px; --bg: {shortcut.color}"
+  style="--size: {DOCK_ITEM_SIZE}px; --bg: {shortcut.color}; --brand: {shortcut.brandColor ?? shortcut.color}"
   title={shortcut.label}
   on:click={() => launchShortcut(shortcut)}
 >
@@ -45,7 +45,7 @@
     display: grid;
     place-items: center;
     box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-    transition: transform 0.16s ease, box-shadow 0.16s ease;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, border-color 0.16s ease;
     transform-origin: bottom center;
   }
 
@@ -53,6 +53,7 @@
     width: 62%;
     height: 62%;
     object-fit: contain;
+    transition: filter 0.16s ease;
   }
 
   .letter {
@@ -63,6 +64,73 @@
   .tile.magnify:hover {
     transform: translateY(-10px) scale(1.22);
     box-shadow: 0 16px 28px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Icon styles */
+  :global([data-icon-style='brand-glow']) .tile {
+    border: 1px solid color-mix(in srgb, var(--brand) 52%, rgba(255, 255, 255, 0.2));
+    background: linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--brand) 36%, rgba(22, 28, 42, 0.84)),
+      color-mix(in srgb, var(--brand) 18%, rgba(10, 14, 22, 0.9))
+    );
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--brand) 42%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  }
+
+  :global([data-icon-style='brand-glow']) .tile.magnify:hover {
+    box-shadow: 0 14px 28px color-mix(in srgb, var(--brand) 60%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  }
+
+  :global([data-icon-style='frosted']) .tile {
+    border: 1px solid var(--surface-border);
+    background: var(--control);
+    color: var(--text);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28), inset 0 1px 0 var(--surface-highlight);
+  }
+
+  :global([data-icon-style='frosted']) .tile:hover {
+    background: var(--control-hover);
+  }
+
+  :global([data-icon-style='neon-ring']) .tile {
+    border: 2px solid var(--brand);
+    background: rgba(10, 14, 22, 0.82);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--brand) 65%, transparent),
+      inset 0 0 10px color-mix(in srgb, var(--brand) 24%, transparent);
+  }
+
+  :global(:root[data-theme='light'][data-icon-style='neon-ring']) .tile,
+  :global(:root[data-theme='light']) :global([data-icon-style='neon-ring']) .tile {
+    background: rgba(255, 255, 255, 0.88);
+    color: var(--text);
+  }
+
+  :global([data-icon-style='neon-ring']) .tile.magnify:hover {
+    box-shadow: 0 0 22px color-mix(in srgb, var(--brand) 85%, transparent),
+      inset 0 0 12px color-mix(in srgb, var(--brand) 34%, transparent);
+  }
+
+  :global([data-icon-style='mono']) .tile {
+    border: 1px solid var(--surface-border);
+    background: var(--control);
+    color: var(--text);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.26), inset 0 1px 0 var(--surface-highlight);
+  }
+
+  :global([data-icon-style='mono']) .tile img {
+    filter: grayscale(1) contrast(1.08) brightness(1.04);
+  }
+
+  :global([data-icon-style='mono']) .tile:hover {
+    background: var(--control-hover);
+  }
+
+  :global([data-icon-style='classic']) .tile {
+    border: 0;
+    background: var(--bg);
+    color: #fff;
   }
 
   .dot {

@@ -48,3 +48,92 @@ export async function extractAppIcon(target: string): Promise<string | undefined
     return undefined;
   }
 }
+
+function toHexByte(n: number): string {
+  return Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+}
+
+function loadImageElement(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    if (!src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Image failed to load'));
+    img.src = src;
+  });
+}
+
+/**
+ * Extract a dominant brand colour from an icon image (preferring saturated
+ * non-white/non-black pixels, falling back to the main visible tone for
+ * monochrome logos).
+ */
+export async function extractDominantColor(iconUrl: string): Promise<string | undefined> {
+  if (!iconUrl) return undefined;
+
+  try {
+    const img = await loadImageElement(iconUrl);
+    const size = 24;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return undefined;
+
+    ctx.drawImage(img, 0, 0, size, size);
+    const data = ctx.getImageData(0, 0, size, size).data;
+
+    type Bucket = { score: number; rSum: number; gSum: number; bSum: number; count: number };
+    const buckets = new Map<number, Bucket>();
+
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const a = data[i + 3];
+      if (a < 96) continue;
+
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const sat = max === 0 ? 0 : (max - min) / max;
+      const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+
+      // Down-weight near-white / near-black borders so brand hues win.
+      const extremePenalty = lum > 0.92 || lum < 0.08 ? 0.15 : 1;
+      const weight = (a / 255) * (0.25 + sat * 2.2) * extremePenalty;
+
+      const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      const bucket = buckets.get(key);
+      if (bucket) {
+        bucket.score += weight;
+        bucket.rSum += r * weight;
+        bucket.gSum += g * weight;
+        bucket.bSum += b * weight;
+        bucket.count += weight;
+      } else {
+        buckets.set(key, {
+          score: weight,
+          rSum: r * weight,
+          gSum: g * weight,
+          bSum: b * weight,
+          count: weight
+        });
+      }
+    }
+
+    let best: Bucket | undefined;
+    for (const bucket of buckets.values()) {
+      if (!best || bucket.score > best.score) {
+        best = bucket;
+      }
+    }
+
+    if (!best || best.count <= 0) return undefined;
+
+    return `#${toHexByte(best.rSum / best.count)}${toHexByte(best.gSum / best.count)}${toHexByte(best.bSum / best.count)}`;
+  } catch {
+    return undefined;
+  }
+}

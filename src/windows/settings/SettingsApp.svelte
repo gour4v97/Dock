@@ -21,6 +21,7 @@
   import {
     cacheFavicon,
     extractAppIcon,
+    extractDominantColor,
     iconUrlForPickedFile
   } from '../../lib/dock/icons';
   import { applyTheme, FONT_OPTIONS } from '../../lib/theme/theme';
@@ -47,6 +48,8 @@
   let editKind: ShortcutKind = 'url';
   let editColor = '#6b8bff';
   let editIconUrl: string | undefined = undefined;
+  let editOriginalIconUrl: string | undefined = undefined;
+  let editOriginalBrandColor: string | undefined = undefined;
   let editIconReplaced = false;
 
   // Drag-to-reorder state
@@ -86,11 +89,14 @@
     let target = newUrl.trim();
     if (!label || !target) return;
     target = normaliseUrl(target);
+    const iconUrl = await cacheFavicon(target);
+    const brandColor = iconUrl ? await extractDominantColor(iconUrl) : undefined;
     addShortcut({
       label,
       kind: 'url',
       target,
-      iconUrl: await cacheFavicon(target)
+      iconUrl,
+      brandColor
     });
     newLabel = '';
     newUrl = '';
@@ -119,11 +125,13 @@
       console.error('Could not extract app icon', error);
     }
 
+    const brandColor = iconUrl ? await extractDominantColor(iconUrl) : undefined;
     addShortcut({
       label: name,
       kind: 'app',
       target: picked,
-      iconUrl
+      iconUrl,
+      brandColor
     });
   }
 
@@ -135,6 +143,8 @@
     editKind = s.kind;
     editColor = s.color;
     editIconUrl = s.iconUrl;
+    editOriginalIconUrl = s.iconUrl;
+    editOriginalBrandColor = s.brandColor;
     editIconReplaced = false;
   }
 
@@ -199,12 +209,18 @@
           ? await cacheFavicon(target)
           : await extractAppIcon(target);
     }
+    const brandColor = !iconUrl
+      ? undefined
+      : iconUrl === editOriginalIconUrl
+        ? editOriginalBrandColor
+        : await extractDominantColor(iconUrl);
     updateShortcut(editingId, {
       label,
       target,
       kind: editKind,
       color: editColor,
-      iconUrl
+      iconUrl,
+      brandColor
     });
     closeEdit();
   }

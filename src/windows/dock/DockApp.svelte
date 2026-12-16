@@ -5,7 +5,7 @@
   import DockItem from './DockItem.svelte';
   import { settings, initSettings, updateShortcut, reorderShortcuts } from '../../lib/stores/settings';
   import { positionDock } from '../../lib/dock/launch';
-  import { cacheFavicon, extractAppIcon } from '../../lib/dock/icons';
+  import { cacheFavicon, extractAppIcon, extractDominantColor } from '../../lib/dock/icons';
   import { applyTheme } from '../../lib/theme/theme';
   import { DOCK_GAP, DOCK_PADDING } from '../../lib/config/paths';
 
@@ -46,6 +46,7 @@
   $: magnify = $settings.dock.magnify;
   $: monitorKey = $settings.dock.monitorKey;
   $: iconShape = $settings.dock.iconShape;
+  $: iconStyle = $settings.dock.iconStyle;
   $: positionKey = `${shortcuts.length}:${monitorKey}`;
 
   $: if (ready) void invoke('set_vibrancy', { theme: $settings.theme });
@@ -67,30 +68,50 @@
 
   const hydratingIcons = new Set<string>();
   const failedIcons = new Set<string>();
+  const hydratingBrandColors = new Set<string>();
+  const failedBrandColors = new Set<string>();
 
   async function hydrateMissingIcons(list: typeof shortcuts) {
     for (const s of list) {
       const key = `${s.id}:${s.kind}:${s.target}`;
-      if (hydratingIcons.has(key) || failedIcons.has(key)) continue;
+      const missingIcon =
+        (s.kind === 'url' && !s.iconUrl?.startsWith('data:')) ||
+        (s.kind === 'app' && !s.iconUrl);
 
-      if (s.kind === 'url' && !s.iconUrl?.startsWith('data:')) {
+      if (missingIcon && !hydratingIcons.has(key) && !failedIcons.has(key)) {
         hydratingIcons.add(key);
-        const data = await cacheFavicon(s.target);
+        const data =
+          s.kind === 'url'
+            ? await cacheFavicon(s.target)
+            : await extractAppIcon(s.target);
         hydratingIcons.delete(key);
+
         if (data?.startsWith('data:')) {
-          updateShortcut(s.id, { iconUrl: data });
-        } else {
-          failedIcons.add(key);
-          if (!s.iconUrl && data) updateShortcut(s.id, { iconUrl: data });
+          const brandColor = await extractDominantColor(data);
+          updateShortcut(s.id, { iconUrl: data, brandColor });
+          continue;
         }
-      } else if (s.kind === 'app' && !s.iconUrl) {
-        hydratingIcons.add(key);
-        const data = await extractAppIcon(s.target);
-        hydratingIcons.delete(key);
-        if (data) {
+
+        failedIcons.add(key);
+        if (s.kind === 'url' && !s.iconUrl && data) {
           updateShortcut(s.id, { iconUrl: data });
+        }
+        continue;
+      }
+
+      if (s.iconUrl && !s.brandColor) {
+        const brandKey = `${s.id}:${s.iconUrl}`;
+        if (hydratingBrandColors.has(brandKey) || failedBrandColors.has(brandKey)) {
+          continue;
+        }
+        hydratingBrandColors.add(brandKey);
+        const brandColor = await extractDominantColor(s.iconUrl);
+        hydratingBrandColors.delete(brandKey);
+
+        if (brandColor) {
+          updateShortcut(s.id, { brandColor });
         } else {
-          failedIcons.add(key);
+          failedBrandColors.add(brandKey);
         }
       }
     }
@@ -147,6 +168,7 @@
     <nav
       class="bar surface"
       data-icon-shape={iconShape}
+      data-icon-style={iconStyle}
       use:trackBar
       style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px"
     >
