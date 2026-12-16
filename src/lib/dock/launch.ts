@@ -51,8 +51,8 @@ export async function positionDock(count: number, monitorKey = 'primary') {
 
   const barWidthLogical = shortcutsWidth + utilitySectionWidth + DOCK_PADDING * 2;
 
-  // Extra horizontal space prevents hover magnification from clipping.
-  const windowWidthLogical = Math.max(barWidthLogical + 48, 220);
+  // Extra horizontal space prevents hover magnification and label bubbles from clipping.
+  const windowWidthLogical = Math.max(barWidthLogical + 72, 220);
   const windowHeightLogical = DOCK_HEIGHT;
 
   const windowWidthPhysical = Math.round(windowWidthLogical * scale);

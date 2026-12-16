@@ -234,28 +234,32 @@
       class="utility-group"
       style="gap: {DOCK_UTIL_GAP}px; --tile-size: {DOCK_ITEM_SIZE}px; --util-size: {DOCK_UTIL_SIZE}px"
     >
-      <button
-        class="util-btn"
-        title="Settings"
-        aria-label="Open dock settings"
-        on:click={openSettingsWindow}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="3.2" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
-        </svg>
-      </button>
+      <div class="util-wrap">
+        <button
+          class="util-btn"
+          aria-label="Open dock settings"
+          on:click={openSettingsWindow}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+          </svg>
+        </button>
+        <span class="dock-bubble" role="tooltip">Settings</span>
+      </div>
 
-      <button
-        class="util-btn"
-        title="Add app"
-        aria-label="Add app to dock"
-        on:click={addAppFromDock}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-      </button>
+      <div class="util-wrap">
+        <button
+          class="util-btn"
+          aria-label="Add app to dock"
+          on:click={addAppFromDock}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+        <span class="dock-bubble" role="tooltip">Add app</span>
+      </div>
     </div>
   </nav>
 </main>
@@ -306,6 +310,22 @@
     align-items: center;
     height: var(--tile-size);
     flex: none;
+  }
+
+  .util-wrap {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+
+  .util-wrap .dock-bubble {
+    bottom: calc(100% + 12px);
+  }
+
+  .util-wrap:hover .dock-bubble,
+  .util-wrap:focus-within .dock-bubble {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
   }
 
   .util-btn {

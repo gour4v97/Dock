@@ -17,22 +17,41 @@
   $: initial = shortcut.label.trim().charAt(0).toUpperCase();
 </script>
 
-<button
-  class="tile"
-  class:magnify
-  style="--size: {DOCK_ITEM_SIZE}px; --bg: {shortcut.color}; --brand: {shortcut.brandColor ?? shortcut.color}"
-  title={shortcut.label}
-  on:click={() => launchShortcut(shortcut)}
->
-  {#if shortcut.iconUrl && !imgFailed}
-    <img src={shortcut.iconUrl} alt={shortcut.label} on:error={() => (imgFailed = true)} />
-  {:else}
-    <span class="letter">{initial}</span>
-  {/if}
-  <span class="dot"></span>
-</button>
+<div class="tile-wrap" class:magnify>
+  <button
+    class="tile"
+    class:magnify
+    style="--size: {DOCK_ITEM_SIZE}px; --bg: {shortcut.color}; --brand: {shortcut.brandColor ?? shortcut.color}"
+    aria-label={shortcut.label}
+    on:click={() => launchShortcut(shortcut)}
+  >
+    {#if shortcut.iconUrl && !imgFailed}
+      <img src={shortcut.iconUrl} alt={shortcut.label} on:error={() => (imgFailed = true)} />
+    {:else}
+      <span class="letter">{initial}</span>
+    {/if}
+    <span class="dot"></span>
+  </button>
+  <span class="dock-bubble" role="tooltip">{shortcut.label}</span>
+</div>
 
 <style>
+  .tile-wrap {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+
+  .tile-wrap.magnify .dock-bubble {
+    bottom: calc(100% + 28px);
+  }
+
+  .tile-wrap:hover .dock-bubble,
+  .tile-wrap:focus-within .dock-bubble {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+
   .tile {
     position: relative;
     width: var(--size);

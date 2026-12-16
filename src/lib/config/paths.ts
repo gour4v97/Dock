@@ -11,5 +11,5 @@ export const DOCK_PADDING = 14; // px inside the bar
 export const DOCK_UTIL_SIZE = 40; // px, utility button (Settings / Add)
 export const DOCK_UTIL_GAP = 8; // px between utility buttons
 export const DOCK_DIVIDER_WIDTH = 1; // px vertical divider
-export const DOCK_HEIGHT = 112; // px window height (room for hover magnify)
+export const DOCK_HEIGHT = 136; // px window height (room for hover magnify + label bubble)
 export const DOCK_BOTTOM_MARGIN = 14; // px gap above the taskbar edge
