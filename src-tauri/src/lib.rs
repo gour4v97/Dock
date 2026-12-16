@@ -185,9 +185,9 @@ fn display_topology_signature() -> (i32, i32, i32, i32, i32) {
 #[cfg(target_os = "windows")]
 fn start_dock_click_through_watcher(app: tauri::AppHandle) {
     use std::time::{Duration, Instant};
-    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::Foundation::{HWND, POINT};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
-    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow};
 
     std::thread::spawn(move || {
         let mut ignoring: Option<bool> = None;
@@ -210,6 +210,12 @@ fn start_dock_click_through_watcher(app: tauri::AppHandle) {
             let Some(window) = app.get_webview_window("dock") else {
                 break;
             };
+
+            let dock_hwnd = window.hwnd().ok().map(|h| h.0 as HWND);
+            let fg = unsafe { GetForegroundWindow() };
+            if !fg.is_null() && Some(fg) != dock_hwnd {
+                running::record_external_foreground(fg as isize);
+            }
 
             if !window.is_visible().unwrap_or(false) {
                 std::thread::sleep(Duration::from_millis(150));
@@ -349,6 +355,7 @@ pub fn run() {
             icons::fetch_favicon_data_url,
             running::get_running_apps,
             running::resolve_shortcut_exe_hints,
+            running::toggle_window_focus,
             wallpaper::sample_wallpaper_accent,
             taskbar::set_taskbar_auto_hide,
             set_vibrancy,

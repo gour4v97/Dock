@@ -26,15 +26,19 @@ export async function launchShortcut(shortcut: Shortcut) {
 }
 
 let positioningDock = false;
-let queuedDockArgs: { count: number; monitorKey: string } | null = null;
+let queuedDockArgs: { count: number; monitorKey: string; openCount: number } | null = null;
 
 /**
  * Resize and position the dock using physical pixels.
  * Coalesces overlapping scale/display-change updates and handles mixed-DPI moves.
  */
-export async function positionDock(count: number, monitorKey = 'primary') {
+export async function positionDock(
+  count: number,
+  monitorKey = 'primary',
+  openCount = 0
+) {
   if (positioningDock) {
-    queuedDockArgs = { count, monitorKey };
+    queuedDockArgs = { count, monitorKey, openCount };
     return;
   }
 
@@ -42,6 +46,7 @@ export async function positionDock(count: number, monitorKey = 'primary') {
   try {
     let currentCount = count;
     let currentMonitorKey = monitorKey;
+    let currentOpenCount = openCount;
 
     while (true) {
       queuedDockArgs = null;
@@ -54,9 +59,17 @@ export async function positionDock(count: number, monitorKey = 'primary') {
         const utilitySectionWidth =
           DOCK_GAP + DOCK_DIVIDER_WIDTH + DOCK_GAP + DOCK_UTIL_SIZE * 2 + DOCK_UTIL_GAP;
 
+        const totalTiles = currentCount + currentOpenCount;
+        const openDividerWidth =
+          currentCount > 0 && currentOpenCount > 0
+            ? DOCK_GAP + DOCK_DIVIDER_WIDTH
+            : 0;
+
         const shortcutsWidth =
-          currentCount > 0
-            ? currentCount * DOCK_ITEM_SIZE + Math.max(0, currentCount - 1) * DOCK_GAP
+          totalTiles > 0
+            ? totalTiles * DOCK_ITEM_SIZE +
+              Math.max(0, totalTiles - 1) * DOCK_GAP +
+              openDividerWidth
             : 140; // space for empty-state label
 
         const barWidthLogical = shortcutsWidth + utilitySectionWidth + DOCK_PADDING * 2;
@@ -88,10 +101,15 @@ export async function positionDock(count: number, monitorKey = 'primary') {
         );
       }
 
-      const next = queuedDockArgs as { count: number; monitorKey: string } | null;
+      const next = queuedDockArgs as {
+        count: number;
+        monitorKey: string;
+        openCount: number;
+      } | null;
       if (!next) break;
       currentCount = next.count;
       currentMonitorKey = next.monitorKey;
+      currentOpenCount = next.openCount;
     }
   } finally {
     positioningDock = false;

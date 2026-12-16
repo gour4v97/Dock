@@ -50,6 +50,7 @@ export type Settings = {
     magnify: boolean;
     autoHide: boolean;
     autoHideTaskbar: boolean;
+    showOpenApps: boolean;
     monitorKey: string;
     iconShape: IconShape;
     iconStyle: IconStyle;
@@ -96,6 +97,7 @@ export const DEFAULT_SETTINGS: Settings = {
     magnify: true,
     autoHide: true,
     autoHideTaskbar: false,
+    showOpenApps: true,
     monitorKey: 'primary',
     iconShape: 'rounded',
     iconStyle: 'brand-glow',

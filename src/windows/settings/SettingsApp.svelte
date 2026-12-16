@@ -971,6 +971,21 @@
       </label>
     </div>
 
+    <div class="row">
+      <div class="label">
+        <span class="title">Show open apps</span>
+        <span class="sub">Display running non-pinned apps in the dock</span>
+      </div>
+      <label class="switch">
+        <input
+          type="checkbox"
+          checked={$settings.dock.showOpenApps}
+          on:change={(e) => patchDock({ showOpenApps: e.currentTarget.checked })}
+        />
+        <span class="track"></span>
+      </label>
+    </div>
+
     <div class="row column">
       <div class="label">
         <span class="title">Icon shape</span>
