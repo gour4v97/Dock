@@ -139,6 +139,104 @@
   let overIndex: number | null = null;
   let lastDropAt = 0;
 
+  const WAVE_MAX_SCALE = 1.26;
+  const WAVE_RADIUS = (DOCK_ITEM_SIZE + DOCK_GAP) * 2.2;
+  const SPRING_STIFFNESS = 280;
+  const SPRING_DAMPING = 22;
+
+  let scales: number[] = [];
+  let velocities: number[] = [];
+  let targetScales: number[] = [];
+  let pointerX: number | null = null;
+  let springFrame: number | null = null;
+  let lastSpringTime = 0;
+
+  function syncScaleArrays(count: number) {
+    if (scales.length === count) return;
+    scales = Array.from({ length: count }, (_, i) => scales[i] ?? 1);
+    velocities = Array.from({ length: count }, (_, i) => velocities[i] ?? 0);
+    targetScales = Array.from({ length: count }, () => 1);
+  }
+
+  $: syncScaleArrays(shortcuts.length);
+  $: if (!magnify && pointerX !== null) {
+    pointerX = null;
+    updateWaveTargets();
+  }
+
+  function stepSpring(now: number) {
+    const dt = lastSpringTime ? Math.min(0.032, (now - lastSpringTime) / 1000) : 0.016;
+    lastSpringTime = now;
+
+    let active = false;
+    const nextScales = [...scales];
+
+    for (let i = 0; i < nextScales.length; i++) {
+      const target = targetScales[i] ?? 1;
+      let s = nextScales[i] ?? 1;
+      let v = velocities[i] ?? 0;
+
+      const force = (target - s) * SPRING_STIFFNESS;
+      v = (v + force * dt) * Math.max(0, 1 - SPRING_DAMPING * dt);
+      s += v * dt;
+
+      if (Math.abs(target - s) < 0.0005 && Math.abs(v) < 0.0005) {
+        s = target;
+        v = 0;
+      } else {
+        active = true;
+      }
+
+      nextScales[i] = s;
+      velocities[i] = v;
+    }
+
+    scales = nextScales;
+
+    if (active) {
+      springFrame = requestAnimationFrame(stepSpring);
+    } else {
+      springFrame = null;
+      lastSpringTime = 0;
+    }
+  }
+
+  function ensureSpringRunning() {
+    if (springFrame !== null) return;
+    lastSpringTime = 0;
+    springFrame = requestAnimationFrame(stepSpring);
+  }
+
+  function updateWaveTargets() {
+    const count = shortcuts.length;
+    if (!magnify || dragIndex !== null || pointerX === null) {
+      targetScales = Array.from({ length: count }, () => 1);
+    } else {
+      const step = DOCK_ITEM_SIZE + DOCK_GAP;
+      targetScales = Array.from({ length: count }, (_, i) => {
+        const center = i * step + DOCK_ITEM_SIZE / 2;
+        const dist = Math.abs(pointerX! - center);
+        if (dist >= WAVE_RADIUS) return 1;
+        const falloff = 0.5 * (1 + Math.cos((Math.PI * dist) / WAVE_RADIUS));
+        return 1 + (WAVE_MAX_SCALE - 1) * falloff;
+      });
+    }
+    ensureSpringRunning();
+  }
+
+  function onSlotsMouseMove(event: MouseEvent) {
+    if (!magnify || dragIndex !== null) return;
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    pointerX = event.clientX - rect.left;
+    updateWaveTargets();
+  }
+
+  function clearWaveHover() {
+    if (pointerX === null) return;
+    pointerX = null;
+    updateWaveTargets();
+  }
+
   function dropAt(index: number) {
     if (dragIndex === null) return;
     reorderShortcuts(dragIndex, index);
@@ -189,6 +287,7 @@
     ready = true;
 
     return () => {
+      if (springFrame !== null) cancelAnimationFrame(springFrame);
       rootObserver.disconnect();
       unlistenScale();
     };
@@ -204,26 +303,37 @@
     style="gap: {DOCK_GAP}px; padding: {DOCK_PADDING}px"
   >
     {#if shortcuts.length}
-      {#each shortcuts as shortcut, i (shortcut.id)}
-        <!-- Capture-phase guard suppresses accidental click after mouse drag-drop; keyboard users activate the inner button directly -->
-        <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-        <div
-          class="slot"
-          class:dragging={dragIndex === i}
-          class:over={overIndex === i && dragIndex !== i}
-          draggable="true"
-          on:dragstart={() => (dragIndex = i)}
-          on:dragover|preventDefault={() => (overIndex = i)}
-          on:drop|preventDefault={() => dropAt(i)}
-          on:dragend={() => {
-            dragIndex = null;
-            overIndex = null;
-          }}
-          on:click|capture={swallowClickAfterDrag}
-        >
-          <DockItem {shortcut} {magnify} />
-        </div>
-      {/each}
+      <div
+        class="slots"
+        role="presentation"
+        style="gap: {DOCK_GAP}px"
+        on:mousemove={onSlotsMouseMove}
+        on:mouseleave={clearWaveHover}
+      >
+        {#each shortcuts as shortcut, i (shortcut.id)}
+          <!-- Capture-phase guard suppresses accidental click after mouse drag-drop; keyboard users activate the inner button directly -->
+          <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+          <div
+            class="slot"
+            class:dragging={dragIndex === i}
+            class:over={overIndex === i && dragIndex !== i}
+            draggable="true"
+            on:dragstart={() => {
+              dragIndex = i;
+              clearWaveHover();
+            }}
+            on:dragover|preventDefault={() => (overIndex = i)}
+            on:drop|preventDefault={() => dropAt(i)}
+            on:dragend={() => {
+              dragIndex = null;
+              overIndex = null;
+            }}
+            on:click|capture={swallowClickAfterDrag}
+          >
+            <DockItem {shortcut} {magnify} scale={scales[i] ?? 1} />
+          </div>
+        {/each}
+      </div>
     {:else}
       <span class="empty-label">Add apps</span>
     {/if}
@@ -286,6 +396,11 @@
   :global(:root[data-theme='light']) .bar {
     background: linear-gradient(160deg, rgba(255, 255, 255, 0.9), rgba(236, 240, 248, 0.82));
     box-shadow: 0 3px 12px rgba(15, 23, 42, 0.16), inset 0 1px 0 var(--surface-highlight);
+  }
+
+  .slots {
+    display: flex;
+    align-items: flex-end;
   }
 
   .empty-label {

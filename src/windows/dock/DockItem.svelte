@@ -5,6 +5,7 @@
 
   export let shortcut: Shortcut;
   export let magnify = true;
+  export let scale = 1;
 
   let imgFailed = false;
   let lastIconUrl: string | undefined;
@@ -17,7 +18,7 @@
   $: initial = shortcut.label.trim().charAt(0).toUpperCase();
 </script>
 
-<div class="tile-wrap" class:magnify>
+<div class="tile-wrap" class:magnify style="--scale: {scale}">
   <button
     class="tile"
     class:magnify
@@ -43,7 +44,7 @@
   }
 
   .tile-wrap.magnify .dock-bubble {
-    bottom: calc(100% + 28px);
+    bottom: calc(100% + 8px + (var(--scale, 1) - 1) * 80px);
   }
 
   .tile-wrap:hover .dock-bubble,
@@ -64,8 +65,10 @@
     display: grid;
     place-items: center;
     box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-    transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+    transform: translateY(calc((var(--scale, 1) - 1) * -24px)) scale(var(--scale, 1));
+    transition: box-shadow 0.16s ease, background 0.16s ease, border-color 0.16s ease;
     transform-origin: bottom center;
+    will-change: transform;
   }
 
   .tile img {
@@ -81,7 +84,6 @@
   }
 
   .tile.magnify:hover {
-    transform: translateY(-10px) scale(1.22);
     box-shadow: 0 16px 28px rgba(0, 0, 0, 0.45);
   }
 
