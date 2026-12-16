@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import {
   exists,
   readTextFile,
@@ -207,6 +207,54 @@ export async function initSettings() {
     settings.set(mergeSettings(event.payload));
     isApplyingRemote = false;
   });
+}
+
+export function exportSettingsJson(): string {
+  return JSON.stringify(get(settings), null, 2);
+}
+
+export function restoreSettingsFromJson(raw: string): Settings {
+  const parsed = JSON.parse(raw) as unknown;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Backup file must contain a JSON settings object');
+  }
+
+  const candidate = parsed as Partial<Settings>;
+  const merged = mergeSettings(candidate);
+
+  if (candidate.theme !== undefined && candidate.theme !== 'dark' && candidate.theme !== 'light') {
+    throw new Error('Invalid theme value in backup');
+  }
+
+  if (typeof merged.opacity !== 'number' || Number.isNaN(merged.opacity)) {
+    merged.opacity = DEFAULT_SETTINGS.opacity;
+  } else {
+    merged.opacity = Math.min(1, Math.max(0.3, merged.opacity));
+  }
+
+  if (candidate.dock?.shortcuts !== undefined) {
+    if (!Array.isArray(candidate.dock.shortcuts)) {
+      throw new Error('Invalid shortcuts list in backup');
+    }
+    merged.dock.shortcuts = candidate.dock.shortcuts
+      .filter(
+        (item): item is Shortcut =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof item.label === 'string' &&
+          (item.kind === 'url' || item.kind === 'app') &&
+          typeof item.target === 'string'
+      )
+      .map((item) => ({
+        ...item,
+        id: typeof item.id === 'string' && item.id ? item.id : randomId(),
+        color: typeof item.color === 'string' && item.color ? item.color : TILE_COLORS[0]
+      }));
+  }
+
+  const normalized = withMissingUrlFavicons(merged);
+  settings.set(normalized);
+  return normalized;
 }
 
 export function patchSettings(patch: Partial<Settings>) {

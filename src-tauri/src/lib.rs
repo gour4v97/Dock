@@ -358,6 +358,33 @@ fn open_onboarding_window(app: tauri::AppHandle) {
     open_onboarding(&app);
 }
 
+const MAX_BACKUP_BYTES: u64 = 8 * 1024 * 1024;
+
+#[tauri::command]
+fn export_settings_backup(path: String, json: String) -> Result<(), String> {
+    if !path.to_lowercase().ends_with(".json") {
+        return Err("Backup file must use a .json extension".to_string());
+    }
+    if json.len() as u64 > MAX_BACKUP_BYTES {
+        return Err("Settings backup exceeds maximum allowed size".to_string());
+    }
+    std::fs::write(&path, json).map_err(|error| format!("Could not save backup: {error}"))
+}
+
+#[tauri::command]
+fn import_settings_backup(path: String) -> Result<String, String> {
+    if !path.to_lowercase().ends_with(".json") {
+        return Err("Backup file must be a .json file".to_string());
+    }
+    let size = std::fs::metadata(&path)
+        .map_err(|error| format!("Could not read backup file: {error}"))?
+        .len();
+    if size > MAX_BACKUP_BYTES {
+        return Err("Backup file is too large (max 8 MB)".to_string());
+    }
+    std::fs::read_to_string(&path).map_err(|error| format!("Could not read backup: {error}"))
+}
+
 fn toggle_dock(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("dock") {
         if window.is_visible().unwrap_or(false) {
@@ -394,7 +421,9 @@ pub fn run() {
             set_dock_hit_rect,
             set_dock_auto_hide,
             open_settings_window,
-            open_onboarding_window
+            open_onboarding_window,
+            export_settings_backup,
+            import_settings_backup
         ])
         .setup(|app| {
             let settings_item =

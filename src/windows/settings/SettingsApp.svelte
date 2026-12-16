@@ -17,6 +17,8 @@
     removeShortcut,
     updateShortcut,
     moveShortcutTo,
+    exportSettingsJson,
+    restoreSettingsFromJson,
     DEFAULT_SETTINGS
   } from '../../lib/stores/settings';
   import type {
@@ -29,7 +31,7 @@
     Shortcut,
     ShortcutKind
   } from '../../lib/stores/settings';
-  import { open, confirm } from '@tauri-apps/plugin-dialog';
+  import { open, save, confirm } from '@tauri-apps/plugin-dialog';
   import {
     enable as enableAutostart,
     disable as disableAutostart,
@@ -177,6 +179,53 @@
       }
     } finally {
       autostartBusy = false;
+    }
+  }
+
+  // Backup / restore state
+  let backupStatus = '';
+  let backupError = false;
+
+  async function exportBackup() {
+    backupStatus = '';
+    backupError = false;
+    const picked = await save({
+      title: 'Export Dock settings backup',
+      defaultPath: 'dock-settings.json',
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    });
+    if (typeof picked !== 'string') return;
+    try {
+      await invoke('export_settings_backup', {
+        path: picked,
+        json: exportSettingsJson()
+      });
+      backupStatus = 'Settings backup exported';
+    } catch (error) {
+      backupError = true;
+      backupStatus =
+        typeof error === 'string' ? error : 'Could not export settings backup';
+    }
+  }
+
+  async function importBackup() {
+    backupStatus = '';
+    backupError = false;
+    const picked = await open({
+      title: 'Restore Dock settings backup',
+      multiple: false,
+      directory: false,
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    });
+    if (typeof picked !== 'string') return;
+    try {
+      const raw = await invoke<string>('import_settings_backup', { path: picked });
+      restoreSettingsFromJson(raw);
+      backupStatus = 'Settings restored from backup';
+    } catch (error) {
+      backupError = true;
+      const msg = error instanceof Error ? error.message : String(error);
+      backupStatus = `Could not restore backup: ${msg}`;
     }
   }
 
@@ -1133,6 +1182,20 @@
   </section>
 
   <section class="group">
+    <div class="row column">
+      <div class="label">
+        <span class="title">Backup &amp; restore</span>
+        <span class="sub">Export your settings and shortcuts as JSON or restore a backup</span>
+      </div>
+      <div class="backup-actions">
+        <button class="ghost" on:click={exportBackup}>Export JSON…</button>
+        <button class="ghost" on:click={importBackup}>Import JSON…</button>
+      </div>
+      {#if backupStatus}
+        <span class="sub" class:error-note={backupError}>{backupStatus}</span>
+      {/if}
+    </div>
+
     <div class="row">
       <div class="label">
         <span class="title">Updates</span>
@@ -1751,5 +1814,13 @@
     padding: 9px 14px;
     font-size: 12.5px;
     white-space: nowrap;
+  }
+  .backup-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .backup-actions .ghost {
+    flex: 1;
   }
 </style>
