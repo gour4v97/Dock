@@ -6,6 +6,7 @@
   export let shortcut: Shortcut;
   export let magnify = true;
   export let scale = 1;
+  export let running = false;
 
   let imgFailed = false;
   let lastIconUrl: string | undefined;
@@ -31,8 +32,8 @@
     {:else}
       <span class="letter">{initial}</span>
     {/if}
-    <span class="dot"></span>
   </button>
+  <span class="dot" class:running aria-hidden="true"></span>
   <span class="dock-bubble" role="tooltip">{shortcut.label}</span>
 </div>
 
@@ -157,15 +158,19 @@
   .dot {
     position: absolute;
     bottom: -9px;
-    width: 4px;
-    height: 4px;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
-    background: var(--text-muted);
+    background: var(--accent);
+    box-shadow: 0 0 6px var(--accent);
     opacity: 0;
-    transition: opacity 0.16s;
+    transform: scale(0.6);
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
   }
 
-  .tile:hover .dot {
+  .dot.running {
     opacity: 1;
+    transform: scale(1);
   }
 </style>

@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
   import { open } from '@tauri-apps/plugin-dialog';
   import DockItem from './DockItem.svelte';
   import {
@@ -9,7 +10,8 @@
     initSettings,
     addShortcut,
     updateShortcut,
-    reorderShortcuts
+    reorderShortcuts,
+    type Shortcut
   } from '../../lib/stores/settings';
   import { positionDock } from '../../lib/dock/launch';
   import {
@@ -24,7 +26,8 @@
     DOCK_ITEM_SIZE,
     DOCK_PADDING,
     DOCK_UTIL_GAP,
-    DOCK_UTIL_SIZE
+    DOCK_UTIL_SIZE,
+    RUNNING_APPS_EVENT
   } from '../../lib/config/paths';
 
   $: applyTheme($settings);
@@ -253,6 +256,85 @@
     }
   }
 
+  type RunningAppsSnapshot = {
+    exePaths: string[];
+    exeNames: string[];
+  };
+
+  let runningExePaths = new Set<string>();
+  let runningExeNames = new Set<string>();
+  let lnkHintsCache: Record<string, string[]> = {};
+  const pendingLnkPaths = new Set<string>();
+
+  function applyRunningSnapshot(snapshot: RunningAppsSnapshot) {
+    runningExePaths = new Set(snapshot.exePaths);
+    runningExeNames = new Set(snapshot.exeNames);
+  }
+
+  function stemOf(path: string): string {
+    const file = path.split('\\').pop() ?? '';
+    return file.replace(/\.(exe|lnk|bat|cmd)$/i, '').toLowerCase();
+  }
+
+  async function resolveMissingLnkHints(list: Shortcut[]) {
+    const missing = list
+      .filter(
+        (s) =>
+          s.kind === 'app' &&
+          s.target.trim().replace(/^"|"$/g, '').toLowerCase().endsWith('.lnk') &&
+          !(s.target in lnkHintsCache) &&
+          !pendingLnkPaths.has(s.target)
+      )
+      .map((s) => s.target);
+
+    if (!missing.length) return;
+    for (const p of missing) pendingLnkPaths.add(p);
+
+    try {
+      const resolved = await invoke<Record<string, string[]>>('resolve_shortcut_exe_hints', {
+        paths: missing
+      });
+      const next = { ...lnkHintsCache };
+      for (const p of missing) {
+        next[p] = resolved[p] ?? [];
+      }
+      lnkHintsCache = next;
+    } catch (error) {
+      console.error('Could not resolve shortcut targets', error);
+    } finally {
+      for (const p of missing) pendingLnkPaths.delete(p);
+    }
+  }
+
+  function isShortcutRunning(
+    shortcut: Shortcut,
+    paths: Set<string>,
+    names: Set<string>,
+    lnkHints: Record<string, string[]>
+  ): boolean {
+    if (shortcut.kind !== 'app') return false;
+    const clean = shortcut.target.trim().replace(/^"|"$/g, '').replace(/\//g, '\\').toLowerCase();
+    if (!clean) return false;
+
+    if (clean.endsWith('.exe')) {
+      return paths.has(clean) || names.has(stemOf(clean));
+    }
+
+    if (clean.endsWith('.lnk')) {
+      const hints = lnkHints[shortcut.target] ?? [];
+      if (hints.some((h) => paths.has(h) || names.has(h))) {
+        return true;
+      }
+      return names.has(stemOf(clean));
+    }
+
+    return names.has(stemOf(clean));
+  }
+
+  $: if (ready) {
+    void resolveMissingLnkHints(shortcuts);
+  }
+
   function openSettingsWindow() {
     void invoke('open_settings_window');
   }
@@ -270,6 +352,15 @@
   onMount(async () => {
     await initSettings();
     void hydrateMissingIcons($settings.dock.shortcuts);
+    void resolveMissingLnkHints($settings.dock.shortcuts);
+
+    const unlistenRunning = await listen<RunningAppsSnapshot>(RUNNING_APPS_EVENT, (event) => {
+      applyRunningSnapshot(event.payload);
+    });
+
+    void invoke<RunningAppsSnapshot>('get_running_apps')
+      .then(applyRunningSnapshot)
+      .catch((error) => console.error('Could not query running apps', error));
 
     const appWindow = getCurrentWindow();
 
@@ -288,6 +379,7 @@
 
     return () => {
       if (springFrame !== null) cancelAnimationFrame(springFrame);
+      unlistenRunning();
       rootObserver.disconnect();
       unlistenScale();
     };
@@ -330,7 +422,12 @@
             }}
             on:click|capture={swallowClickAfterDrag}
           >
-            <DockItem {shortcut} {magnify} scale={scales[i] ?? 1} />
+            <DockItem
+              {shortcut}
+              {magnify}
+              scale={scales[i] ?? 1}
+              running={isShortcutRunning(shortcut, runningExePaths, runningExeNames, lnkHintsCache)}
+            />
           </div>
         {/each}
       </div>

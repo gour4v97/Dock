@@ -1,4 +1,5 @@
 mod icons;
+mod running;
 
 use std::sync::Mutex;
 use tauri::{
@@ -180,6 +181,8 @@ pub fn run() {
             icons::extract_icon_data_url,
             icons::read_file_data_url,
             icons::fetch_favicon_data_url,
+            running::get_running_apps,
+            running::resolve_shortcut_exe_hints,
             set_vibrancy,
             set_dock_hit_rect,
             open_settings_window
@@ -209,6 +212,8 @@ pub fn run() {
 
             #[cfg(target_os = "windows")]
             start_dock_click_through_watcher(app.handle().clone());
+
+            running::start_running_apps_watcher(app.handle().clone());
 
             TrayIconBuilder::new()
                 .menu(&menu)

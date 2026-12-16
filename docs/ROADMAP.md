@@ -41,7 +41,7 @@ Target look: GlassTab — dark frosted glass bar, brand-coloured tiles, calm clo
 - [x] **B4. Utility buttons.** A divider, then Settings (gear) and + (add) buttons inside the bar.
 - [x] **B5. Custom label bubble** replacing the native `title` tooltip (dark glass pill above the tile).
 - [x] **B6. Wave magnification.** Neighbouring tiles scale too (distance-based), smooth spring, still anchored to the bottom.
-- [ ] **B7. Running-app indicator.** Dot under tiles whose app is running (Rust: enumerate windows/processes, emit event every ~2s, no busy polling).
+- [x] **B7. Running-app indicator.** Dot under tiles whose app is running (Rust: enumerate windows/processes, emit event every ~2s, no busy polling).
   - Commits: one per task, e.g. `feat(dock): icon shapes`
 
 ## Phase C — Widgets + theme completeness (~2 weekends)
