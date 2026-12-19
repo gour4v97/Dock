@@ -14,7 +14,27 @@
     kind: 'lnk' | 'uwp' | string;
     target: string;
     iconKey: string | null;
+    matchIndices: number[];
   };
+
+  function nameSegments(name: string, indices: number[] | undefined): Array<{ text: string; hit: boolean }> {
+    if (!indices || indices.length === 0) {
+      return [{ text: name, hit: false }];
+    }
+    const chars = Array.from(name);
+    const hits = new Set(indices);
+    const out: Array<{ text: string; hit: boolean }> = [];
+    for (let i = 0; i < chars.length; i++) {
+      const hit = hits.has(i);
+      const prev = out[out.length - 1];
+      if (prev && prev.hit === hit) {
+        prev.text += chars[i];
+      } else {
+        out.push({ text: chars[i], hit });
+      }
+    }
+    return out;
+  }
 
   const WINDOW_WIDTH = 640;
   const BASE_HEIGHT = 86;
@@ -226,7 +246,11 @@
               <span class="letter-fallback">{fallbackLetter(item.name)}</span>
             {/if}
           </span>
-          <span class="item-name">{item.name}</span>
+          <span class="item-name">
+            {#each nameSegments(item.name, item.matchIndices) as seg}
+              {#if seg.hit}<mark class="match">{seg.text}</mark>{:else}{seg.text}{/if}
+            {/each}
+          </span>
           <span class="item-kind">{item.kind === 'uwp' ? 'Store' : 'App'}</span>
         </button>
       {/each}
@@ -392,6 +416,12 @@
     white-space: nowrap;
     font-size: 14.5px;
     font-weight: 500;
+  }
+
+  .match {
+    background: transparent;
+    color: var(--accent);
+    font-weight: 700;
   }
 
   .item-kind {

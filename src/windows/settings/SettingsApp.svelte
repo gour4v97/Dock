@@ -360,6 +360,29 @@
   let launcherHotkeyDraft = 'Alt+Space';
   let launcherActiveHotkey: string | null = null;
   let launcherHotkeyError = '';
+  let launcherUsageStatus = '';
+
+  async function toggleLauncherUsageTracking(enabled: boolean) {
+    launcherUsageStatus = '';
+    patchSettings({ launcherUsageTracking: enabled });
+    try {
+      await invoke('set_launcher_usage_tracking', { enabled });
+    } catch (error) {
+      launcherUsageStatus =
+        typeof error === 'string' ? error : 'Could not update usage tracking';
+    }
+  }
+
+  async function clearLauncherUsageHistory() {
+    launcherUsageStatus = '';
+    try {
+      await invoke('clear_launcher_usage');
+      launcherUsageStatus = 'Usage history cleared';
+    } catch (error) {
+      launcherUsageStatus =
+        typeof error === 'string' ? error : 'Could not clear usage history';
+    }
+  }
 
   type LauncherHotkeyStatus = {
     enabled: boolean;
@@ -2057,6 +2080,35 @@
                   {preset}
                 </button>
               {/each}
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="label">
+              <span class="title">Usage tracking</span>
+              <span class="sub">
+                {#if launcherUsageStatus}
+                  {launcherUsageStatus}
+                {:else}
+                  Rank frequent and recently launched apps higher (stored locally only)
+                {/if}
+              </span>
+            </div>
+            <div class="button-row">
+              <button
+                class="ghost sm"
+                on:click={() => void clearLauncherUsageHistory()}
+              >
+                Clear usage history
+              </button>
+              <label class="switch">
+                <input
+                  type="checkbox"
+                  checked={$settings.launcherUsageTracking}
+                  on:change={(e) => void toggleLauncherUsageTracking(e.currentTarget.checked)}
+                />
+                <span class="track"></span>
+              </label>
             </div>
           </div>
         </section>

@@ -108,7 +108,7 @@ Goal: press a hotkey anywhere, type, hit Enter, done. The existing `search` bar 
   - Keep the index in memory and in a JSON cache file so the launcher works instantly on start; refresh in the background (file watcher with the `notify` crate, or rescan when older than 10 minutes).
   - Done when: typing "chr" lists Chrome with its real icon.
   - Commit: `feat(launcher): installed-apps index`
-- [ ] **L3. Fast fuzzy search + ranking.**
+- [x] **L3. Fast fuzzy search + ranking.**
   - Match in Rust (`nucleo` or `fuzzy-matcher`), not in JS. Debounce nothing; return the top 8 results per keystroke.
   - Frecency: remember launch counts and last-used time (local JSON) and boost frequent apps. Empty query shows recent/pinned items.
   - Done when: results update in under 50 ms and the apps you use most appear first.

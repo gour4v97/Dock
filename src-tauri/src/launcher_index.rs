@@ -1,18 +1,21 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, RwLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{mpsc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use nucleo_matcher::{Config, Matcher, Utf32Str};
 use serde::{Deserialize, Serialize};
 use tauri::{http, AppHandle, Manager, State};
 
 const CACHE_FILE_NAME: &str = "launcher-index.json";
+const USAGE_FILE_NAME: &str = "launcher_usage.json";
 const ICON_CACHE_DIR_NAME: &str = "launcher-icons";
 const CACHE_VERSION: u32 = 1;
 const STALE_AFTER_SECS: u64 = 10 * 60;
 const DEBOUNCE_DELAY: Duration = Duration::from_secs(2);
 const MAX_RESULTS: usize = 8;
+const FRECENCY_HALF_LIFE_SECS: f64 = 14.0 * 86_400.0;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,16 +40,55 @@ pub struct LauncherItem {
     pub kind: String,
     pub target: String,
     pub icon_key: Option<String>,
+    pub match_indices: Vec<usize>,
 }
 
-impl From<&LauncherEntry> for LauncherItem {
-    fn from(entry: &LauncherEntry) -> Self {
+impl LauncherItem {
+    fn from_entry(entry: &LauncherEntry, match_indices: Vec<usize>) -> Self {
         Self {
             id: entry.id.clone(),
             name: entry.name.clone(),
             kind: entry.kind.clone(),
             target: entry.target.clone(),
             icon_key: entry.icon_key.clone(),
+            match_indices,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageRecord {
+    pub count: u64,
+    pub last_used_secs: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LauncherUsageStore {
+    entries: HashMap<String, UsageRecord>,
+}
+
+#[derive(Clone, Debug)]
+struct SearchMeta {
+    name_lower: String,
+    name_chars_lower: Vec<char>,
+    acronym: String,
+    word_starts: Vec<usize>,
+}
+
+struct MatcherScratch {
+    matcher: Matcher,
+    needle_buf: Vec<char>,
+    indices_buf: Vec<u32>,
+}
+
+impl Default for MatcherScratch {
+    fn default() -> Self {
+        Self {
+            matcher: Matcher::new(Config::DEFAULT),
+            needle_buf: Vec::with_capacity(32),
+            indices_buf: Vec::with_capacity(32),
         }
     }
 }
@@ -65,15 +107,57 @@ struct IndexData {
     last_scan_ms: u64,
     loaded_from_cache: bool,
     entries: Vec<LauncherEntry>,
+    meta: Vec<SearchMeta>,
     by_id: HashMap<String, usize>,
+}
+
+fn build_search_meta(name: &str) -> SearchMeta {
+    let mut name_chars_lower = Vec::with_capacity(name.len());
+    let mut acronym = String::new();
+    let mut word_starts = Vec::new();
+    let mut prev_is_sep = true;
+    let mut prev_is_lower = false;
+
+    for (idx, ch) in name.chars().enumerate() {
+        let is_sep = ch.is_whitespace()
+            || matches!(ch, '-' | '_' | '.' | '/' | '\\' | '(' | ')' | ':' | '+');
+        let is_upper = ch.is_uppercase();
+        let is_alnum = ch.is_alphanumeric();
+
+        for lc in ch.to_lowercase() {
+            name_chars_lower.push(lc);
+        }
+
+        let is_camel_start = is_upper && prev_is_lower;
+        if is_alnum && (prev_is_sep || is_camel_start) {
+            word_starts.push(idx);
+            for lc in ch.to_lowercase() {
+                acronym.push(lc);
+            }
+        }
+
+        prev_is_sep = is_sep;
+        prev_is_lower = ch.is_lowercase();
+    }
+
+    let name_lower = name.to_lowercase();
+    SearchMeta {
+        name_lower,
+        name_chars_lower,
+        acronym,
+        word_starts,
+    }
 }
 
 impl IndexData {
     fn rebuild_lookup(&mut self) {
         self.by_id.clear();
         self.by_id.reserve(self.entries.len());
+        self.meta.clear();
+        self.meta.reserve(self.entries.len());
         for (idx, entry) in self.entries.iter().enumerate() {
             self.by_id.insert(entry.id.clone(), idx);
+            self.meta.push(build_search_meta(&entry.name));
         }
     }
 }
@@ -84,15 +168,35 @@ pub struct LauncherIndexStats {
     pub count: usize,
     pub scanned_at_secs: u64,
     pub last_scan_ms: u64,
+    pub last_search_us: u64,
     pub loaded_from_cache: bool,
     pub scanning: bool,
 }
 
-#[derive(Default)]
 pub struct LauncherIndexState {
     data: RwLock<IndexData>,
+    usage: RwLock<LauncherUsageStore>,
+    matcher: Mutex<MatcherScratch>,
+    usage_tracking: AtomicBool,
+    usage_save_pending: AtomicBool,
+    last_search_us: AtomicU64,
     scanning: AtomicBool,
     watcher_started: AtomicBool,
+}
+
+impl Default for LauncherIndexState {
+    fn default() -> Self {
+        Self {
+            data: RwLock::new(IndexData::default()),
+            usage: RwLock::new(LauncherUsageStore::default()),
+            matcher: Mutex::new(MatcherScratch::default()),
+            usage_tracking: AtomicBool::new(true),
+            usage_save_pending: AtomicBool::new(false),
+            last_search_us: AtomicU64::new(0),
+            scanning: AtomicBool::new(false),
+            watcher_started: AtomicBool::new(false),
+        }
+    }
 }
 
 fn now_unix_secs() -> u64 {
@@ -129,6 +233,27 @@ fn cache_file_path(app: &AppHandle) -> Option<PathBuf> {
         .app_data_dir()
         .ok()
         .map(|dir| dir.join(CACHE_FILE_NAME))
+}
+
+fn usage_file_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join(USAGE_FILE_NAME))
+}
+
+fn read_initial_usage_tracking(app: &AppHandle) -> bool {
+    let Ok(config_dir) = app.path().app_config_dir() else {
+        return true;
+    };
+    let settings_path = config_dir.join("dock").join("settings.json");
+    let Ok(raw) = std::fs::read_to_string(settings_path) else {
+        return true;
+    };
+    serde_json::from_str::<serde_json::Value>(&raw)
+        .ok()
+        .and_then(|v| v.get("launcherUsageTracking").and_then(|b| b.as_bool()))
+        .unwrap_or(true)
 }
 
 fn icon_cache_dir(app: &AppHandle) -> Option<PathBuf> {
@@ -183,27 +308,181 @@ fn dedupe_entries(entries: Vec<LauncherEntry>) -> Vec<LauncherEntry> {
     out
 }
 
-fn search_entries(entries: &[LauncherEntry], query: &str) -> Vec<LauncherItem> {
-    let q = query.trim().to_lowercase();
+fn frecency_raw(record: &UsageRecord, now_secs: u64) -> f64 {
+    if record.count == 0 {
+        return 0.0;
+    }
+    let age_secs = now_secs.saturating_sub(record.last_used_secs) as f64;
+    let decay = 0.5_f64.powf(age_secs / FRECENCY_HALF_LIFE_SECS);
+    (record.count as f64) * decay * 100.0
+}
+
+fn frecency_boost(record: &UsageRecord, now_secs: u64) -> f64 {
+    if record.count == 0 {
+        return 0.0;
+    }
+    let age_secs = now_secs.saturating_sub(record.last_used_secs) as f64;
+    let decay = 0.5_f64.powf(age_secs / FRECENCY_HALF_LIFE_SECS);
+    // Bounded logarithmic boost so frequent apps win ties / close matches
+    // without overriding a clearly superior prefix or exact text match.
+    ((1.0 + record.count as f64).ln() * 65.0 * decay).min(180.0)
+}
+
+fn load_usage(path: &Path) -> LauncherUsageStore {
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return LauncherUsageStore::default();
+    };
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+fn save_usage(path: &Path, store: &LauncherUsageStore) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("Could not create data dir: {e}"))?;
+    }
+    let json = serde_json::to_string(store)
+        .map_err(|e| format!("Could not serialize launcher usage: {e}"))?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, json).map_err(|e| format!("Could not write temp usage file: {e}"))?;
+    if std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(path);
+        std::fs::rename(&tmp, path).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            format!("Could not finalize usage file: {e}")
+        })?;
+    }
+    Ok(())
+}
+
+fn search_entries(
+    entries: &[LauncherEntry],
+    meta: &[SearchMeta],
+    usage: &HashMap<String, UsageRecord>,
+    track_usage: bool,
+    query: &str,
+    now_secs: u64,
+    scratch: &mut MatcherScratch,
+) -> Vec<LauncherItem> {
+    let q = query.trim();
     if q.is_empty() {
+        let has_usage = track_usage && entries.iter().any(|e| usage.contains_key(&e.id));
         let mut refs: Vec<&LauncherEntry> = entries.iter().collect();
         refs.sort_by(|a, b| {
-            b.modified_secs
-                .cmp(&a.modified_secs)
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            if has_usage {
+                let fa = usage
+                    .get(&a.id)
+                    .map(|r| frecency_raw(r, now_secs))
+                    .unwrap_or(0.0);
+                let fb = usage
+                    .get(&b.id)
+                    .map(|r| frecency_raw(r, now_secs))
+                    .unwrap_or(0.0);
+                fb.partial_cmp(&fa)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| b.modified_secs.cmp(&a.modified_secs))
+                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            } else {
+                b.modified_secs
+                    .cmp(&a.modified_secs)
+                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            }
         });
-        return refs.into_iter().take(MAX_RESULTS).map(LauncherItem::from).collect();
+        return refs
+            .into_iter()
+            .take(MAX_RESULTS)
+            .map(|e| LauncherItem::from_entry(e, Vec::new()))
+            .collect();
     }
 
-    let mut matches: Vec<&LauncherEntry> = entries
-        .iter()
-        .filter(|e| e.name.to_lowercase().contains(&q))
-        .collect();
-    matches.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    matches
+    let q_lower = q.to_lowercase();
+    scratch.needle_buf.clear();
+    scratch.needle_buf.extend(q_lower.chars());
+    let needle_len = scratch.needle_buf.len();
+    let needle = Utf32Str::Unicode(&scratch.needle_buf);
+
+    let mut scored: Vec<(f64, usize, Vec<usize>)> = Vec::new();
+
+    for (idx, (entry, m)) in entries.iter().zip(meta.iter()).enumerate() {
+        scratch.indices_buf.clear();
+        let haystack = Utf32Str::Unicode(&m.name_chars_lower);
+        let fuzzy = scratch
+            .matcher
+            .fuzzy_indices(haystack, needle, &mut scratch.indices_buf);
+
+        let exact_acronym = needle_len >= 2 && m.acronym == q_lower;
+        let prefix_acronym =
+            needle_len >= 2 && !exact_acronym && m.acronym.starts_with(&q_lower);
+
+        if fuzzy.is_none() && !exact_acronym && !prefix_acronym {
+            continue;
+        }
+
+        let mut text_score = fuzzy.unwrap_or(0) as f64;
+        let mut indices: Vec<usize> = scratch
+            .indices_buf
+            .iter()
+            .map(|&i| i as usize)
+            .collect();
+
+        let is_exact_name = m.name_lower == q_lower;
+        let is_prefix = m.name_lower.starts_with(&q_lower);
+        let is_substring = !is_prefix && m.name_lower.contains(&q_lower);
+        let starts_at_word = indices
+            .first()
+            .map(|first| m.word_starts.contains(first))
+            .unwrap_or(false);
+
+        if is_exact_name {
+            text_score += 1200.0;
+        } else if is_prefix {
+            text_score += 450.0;
+        } else if is_substring {
+            text_score += if starts_at_word { 260.0 } else { 120.0 };
+        } else if starts_at_word {
+            text_score += 160.0;
+        }
+
+        if exact_acronym {
+            let acronym_score = 420.0 + (needle_len as f64 * 45.0);
+            if fuzzy.is_none() || (!is_prefix && acronym_score > text_score * 0.6) {
+                text_score = text_score.max(acronym_score);
+                indices = m.word_starts.iter().copied().take(needle_len).collect();
+            } else {
+                text_score += 180.0;
+            }
+        } else if prefix_acronym {
+            text_score += 210.0;
+            if fuzzy.is_none() || (!is_prefix && !is_substring) {
+                indices = m.word_starts.iter().copied().take(needle_len).collect();
+            }
+        }
+
+        // Mild tie-breaker preferring tighter, shorter names.
+        text_score += (60.0 - (m.name_lower.len() as f64) * 0.4).max(0.0);
+
+        let boost = if track_usage {
+            usage
+                .get(&entry.id)
+                .map(|r| frecency_boost(r, now_secs))
+                .unwrap_or(0.0)
+        } else {
+            0.0
+        };
+
+        indices.sort_unstable();
+        indices.dedup();
+        scored.push((text_score + boost, idx, indices));
+    }
+
+    scored.sort_by(|a, b| {
+        b.0.partial_cmp(&a.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| meta[a.1].name_lower.cmp(&meta[b.1].name_lower))
+    });
+
+    scored
         .into_iter()
         .take(MAX_RESULTS)
-        .map(LauncherItem::from)
+        .map(|(_, idx, indices)| LauncherItem::from_entry(&entries[idx], indices))
         .collect()
 }
 
@@ -633,6 +912,20 @@ fn start_start_menu_watcher(app: &AppHandle) {
 }
 
 pub fn init_index(app: &AppHandle) {
+    let tracking = read_initial_usage_tracking(app);
+    if let Some(state) = app.try_state::<LauncherIndexState>() {
+        state.usage_tracking.store(tracking, Ordering::Release);
+    }
+
+    if let Some(usage_path) = usage_file_path(app) {
+        let loaded_usage = load_usage(&usage_path);
+        if let Some(state) = app.try_state::<LauncherIndexState>() {
+            if let Ok(mut guard) = state.usage.write() {
+                *guard = loaded_usage;
+            }
+        }
+    }
+
     if let Some(cache_path) = cache_file_path(app) {
         if let Some(cache) = load_cache(&cache_path) {
             let filtered = dedupe_entries(cache.entries);
@@ -649,6 +942,46 @@ pub fn init_index(app: &AppHandle) {
 
     start_start_menu_watcher(app);
     trigger_background_rescan(app);
+}
+
+fn record_usage_async(app: &AppHandle, id: &str) {
+    let Some(state) = app.try_state::<LauncherIndexState>() else {
+        return;
+    };
+    if !state.usage_tracking.load(Ordering::Acquire) {
+        return;
+    }
+
+    let now = now_unix_secs();
+    if let Ok(mut guard) = state.usage.write() {
+        let rec = guard.entries.entry(id.to_string()).or_default();
+        rec.count = rec.count.saturating_add(1);
+        rec.last_used_secs = now;
+    } else {
+        return;
+    }
+
+    // Coalesce writes so rapid launches never queue redundant disk writes or slow Enter.
+    if state
+        .usage_save_pending
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
+        .is_err()
+    {
+        return;
+    }
+
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let snapshot = handle
+            .try_state::<LauncherIndexState>()
+            .and_then(|s| s.usage.read().ok().map(|g| g.clone()));
+        if let (Some(path), Some(data)) = (usage_file_path(&handle), snapshot) {
+            let _ = save_usage(&path, &data);
+        }
+        if let Some(s) = handle.try_state::<LauncherIndexState>() {
+            s.usage_save_pending.store(false, Ordering::Release);
+        }
+    });
 }
 
 pub fn handle_icon_protocol(
@@ -708,12 +1041,44 @@ fn shell_execute(verb: &str, target: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn launcher_search(query: String, state: State<'_, LauncherIndexState>) -> Vec<LauncherItem> {
-    state
-        .data
-        .read()
-        .map(|d| search_entries(&d.entries, &query))
-        .unwrap_or_default()
+pub async fn launcher_search(app: AppHandle, query: String) -> Vec<LauncherItem> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let started = Instant::now();
+        let Some(state) = handle.try_state::<LauncherIndexState>() else {
+            return Vec::new();
+        };
+        let track_usage = state.usage_tracking.load(Ordering::Acquire);
+        let now_secs = now_unix_secs();
+
+        let results = {
+            let Ok(data) = state.data.read() else {
+                return Vec::new();
+            };
+            let Ok(usage) = state.usage.read() else {
+                return Vec::new();
+            };
+            let Ok(mut scratch) = state.matcher.lock() else {
+                return Vec::new();
+            };
+            search_entries(
+                &data.entries,
+                &data.meta,
+                &usage.entries,
+                track_usage,
+                &query,
+                now_secs,
+                &mut scratch,
+            )
+        };
+
+        state
+            .last_search_us
+            .store(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+        results
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -730,45 +1095,73 @@ pub fn launcher_run(
         .and_then(|d| d.by_id.get(&id).and_then(|&idx| d.entries.get(idx)).cloned())
         .ok_or_else(|| format!("Launcher item not found: {id}"))?;
 
-    if entry.kind == "uwp" {
+    let result = if entry.kind == "uwp" {
         let aumid_uri = format!("shell:AppsFolder\\{}", entry.target);
         #[cfg(target_os = "windows")]
         {
-            return shell_execute(if as_admin { "runas" } else { "open" }, &aumid_uri);
+            shell_execute(if as_admin { "runas" } else { "open" }, &aumid_uri)
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let _ = (app, as_admin, aumid_uri);
-            return Err("UWP launch is only supported on Windows".to_string());
+            let _ = (as_admin, aumid_uri);
+            Err("UWP launch is only supported on Windows".to_string())
         }
-    }
-
-    let path = if !entry.launch_path.is_empty() && Path::new(&entry.launch_path).exists() {
-        entry.launch_path
     } else {
-        entry.target
+        let path = if !entry.launch_path.is_empty() && Path::new(&entry.launch_path).exists() {
+            entry.launch_path
+        } else {
+            entry.target
+        };
+
+        if as_admin {
+            #[cfg(target_os = "windows")]
+            {
+                shell_execute("runas", &path)
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                Err("Admin launch is only supported on Windows".to_string())
+            }
+        } else {
+            use tauri_plugin_opener::OpenerExt;
+            app.opener()
+                .open_path(path, None::<&str>)
+                .map_err(|e| format!("Failed to launch app: {e}"))
+        }
     };
 
-    if as_admin {
-        #[cfg(target_os = "windows")]
-        {
-            return shell_execute("runas", &path);
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            return Err("Admin launch is only supported on Windows".to_string());
+    if result.is_ok() {
+        record_usage_async(&app, &id);
+    }
+    result
+}
+
+#[tauri::command]
+pub fn set_launcher_usage_tracking(state: State<'_, LauncherIndexState>, enabled: bool) {
+    state.usage_tracking.store(enabled, Ordering::Release);
+}
+
+#[tauri::command]
+pub fn clear_launcher_usage(
+    app: AppHandle,
+    state: State<'_, LauncherIndexState>,
+) -> Result<(), String> {
+    if let Ok(mut guard) = state.usage.write() {
+        guard.entries.clear();
+    }
+    if let Some(path) = usage_file_path(&app) {
+        if path.exists() {
+            std::fs::remove_file(&path)
+                .map_err(|e| format!("Could not remove usage history: {e}"))?;
         }
     }
-
-    use tauri_plugin_opener::OpenerExt;
-    app.opener()
-        .open_path(path, None::<&str>)
-        .map_err(|e| format!("Failed to launch app: {e}"))
+    Ok(())
 }
 
 #[tauri::command]
 pub fn get_launcher_index_stats(state: State<'_, LauncherIndexState>) -> LauncherIndexStats {
     let scanning = state.scanning.load(Ordering::Acquire);
+    let last_search_us = state.last_search_us.load(Ordering::Relaxed);
     state
         .data
         .read()
@@ -776,6 +1169,7 @@ pub fn get_launcher_index_stats(state: State<'_, LauncherIndexState>) -> Launche
             count: d.entries.len(),
             scanned_at_secs: d.scanned_at_secs,
             last_scan_ms: d.last_scan_ms,
+            last_search_us,
             loaded_from_cache: d.loaded_from_cache,
             scanning,
         })
@@ -783,6 +1177,7 @@ pub fn get_launcher_index_stats(state: State<'_, LauncherIndexState>) -> Launche
             count: 0,
             scanned_at_secs: 0,
             last_scan_ms: 0,
+            last_search_us,
             loaded_from_cache: false,
             scanning,
         })
@@ -856,15 +1251,123 @@ mod tests {
             sample("3", "Chromium", "lnk", 300),
             sample("4", "Notepad", "lnk", 100),
         ];
-        let chr = search_entries(&entries, "CHR");
+        let meta: Vec<SearchMeta> = entries.iter().map(|e| build_search_meta(&e.name)).collect();
+        let usage = HashMap::new();
+        let mut scratch = MatcherScratch::default();
+
+        let chr = search_entries(&entries, &meta, &usage, true, "CHR", 1000, &mut scratch);
         assert_eq!(chr.len(), 2);
         assert_eq!(chr[0].name, "Chromium");
         assert_eq!(chr[1].name, "Google Chrome");
+        assert!(!chr[0].match_indices.is_empty());
 
-        let empty = search_entries(&entries, "   ");
+        let empty = search_entries(&entries, &meta, &usage, true, "   ", 1000, &mut scratch);
         assert_eq!(empty[0].name, "Chromium");
         assert_eq!(empty[1].name, "Google Chrome");
         assert_eq!(empty[2].name, "Notepad");
+    }
+
+    #[test]
+    fn acronym_match_finds_vsc_and_gc() {
+        let entries = vec![
+            sample("1", "Visual Studio Code", "lnk", 10),
+            sample("2", "Google Chrome", "lnk", 20),
+            sample("3", "VLC Media Player", "lnk", 30),
+            sample("4", "Paint", "uwp", 0),
+        ];
+        let meta: Vec<SearchMeta> = entries.iter().map(|e| build_search_meta(&e.name)).collect();
+        let usage = HashMap::new();
+        let mut scratch = MatcherScratch::default();
+
+        let vsc = search_entries(&entries, &meta, &usage, true, "vsc", 1000, &mut scratch);
+        assert_eq!(vsc[0].name, "Visual Studio Code");
+        assert_eq!(vsc[0].match_indices, vec![0, 7, 14]);
+
+        let gc = search_entries(&entries, &meta, &usage, true, "gc", 1000, &mut scratch);
+        assert_eq!(gc[0].name, "Google Chrome");
+        assert_eq!(gc[0].match_indices, vec![0, 7]);
+    }
+
+    #[test]
+    fn prefix_beats_middle_match_even_with_frecency() {
+        let entries = vec![
+            sample("1", "Calculator", "uwp", 0),
+            sample("2", "My Calculator Helper", "lnk", 100),
+        ];
+        let meta: Vec<SearchMeta> = entries.iter().map(|e| build_search_meta(&e.name)).collect();
+        let mut usage = HashMap::new();
+        usage.insert(
+            "2".to_string(),
+            UsageRecord {
+                count: 50,
+                last_used_secs: 999,
+            },
+        );
+        let mut scratch = MatcherScratch::default();
+
+        let res = search_entries(&entries, &meta, &usage, true, "calc", 1000, &mut scratch);
+        assert_eq!(res[0].name, "Calculator");
+    }
+
+    #[test]
+    fn frecency_reorders_equal_matches_and_empty_query() {
+        let entries = vec![
+            sample("1", "Alpha Notes", "lnk", 500),
+            sample("2", "Beta Notes", "lnk", 100),
+            sample("3", "Gamma Notes", "lnk", 200),
+        ];
+        let meta: Vec<SearchMeta> = entries.iter().map(|e| build_search_meta(&e.name)).collect();
+        let mut usage = HashMap::new();
+        let now = 10_000_000u64;
+        usage.insert(
+            "2".to_string(),
+            UsageRecord {
+                count: 10,
+                last_used_secs: now,
+            },
+        );
+        usage.insert(
+            "3".to_string(),
+            UsageRecord {
+                count: 10,
+                last_used_secs: now - (30 * 86_400), // 30 days old -> decayed heavily
+            },
+        );
+        let mut scratch = MatcherScratch::default();
+
+        let notes = search_entries(&entries, &meta, &usage, true, "notes", now, &mut scratch);
+        assert_eq!(notes[0].name, "Beta Notes");
+
+        let empty = search_entries(&entries, &meta, &usage, true, "", now, &mut scratch);
+        assert_eq!(empty[0].name, "Beta Notes");
+        assert_eq!(empty[1].name, "Gamma Notes");
+
+        // With usage tracking disabled, ranking falls back to text/recent only.
+        let off = search_entries(&entries, &meta, &usage, false, "", now, &mut scratch);
+        assert_eq!(off[0].name, "Alpha Notes");
+    }
+
+    #[test]
+    fn usage_file_round_trip_and_clear() {
+        let mut store = LauncherUsageStore::default();
+        store.entries.insert(
+            "lnk:abc".to_string(),
+            UsageRecord {
+                count: 7,
+                last_used_secs: 1_700_000_123,
+            },
+        );
+        let tmp_path = std::env::temp_dir().join(format!(
+            "dock_launcher_usage_test_{}.json",
+            std::process::id()
+        ));
+        save_usage(&tmp_path, &store).expect("save usage");
+        let loaded = load_usage(&tmp_path);
+        assert_eq!(loaded, store);
+
+        let _ = std::fs::remove_file(&tmp_path);
+        let cleared = load_usage(&tmp_path);
+        assert!(cleared.entries.is_empty());
     }
 
     #[test]

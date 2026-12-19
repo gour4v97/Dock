@@ -168,3 +168,29 @@ Added `src-tauri/src/launcher_index.rs` scanning Start Menu `.lnk` folders recur
 | Restart cache load | **`loadedFromCache: true`**, **`155` apps immediately** | Background rescan runs concurrently (`scanning: true`) |
 | Idle CPU after scan finishes (`15.52 s` sample) | `dock.exe`: **`0.0156 s` (`0.008%` machine)** | Reads **0%** in Task Manager |
 | End-to-end launch verification | `Enter` on `"calc"` launched `CalculatorApp` | Verified and closed cleanly |
+
+---
+
+## L3 — Fuzzy Search & Frecency (`nucleo-matcher` + `launcher_usage.json`)
+
+Replaced simple `contains` filtering in `src-tauri/src/launcher_index.rs` with reused `nucleo-matcher` v0.3 fuzzy matching on precomputed lowercased char buffers and word-start acronyms (e.g. `"vsc"` → `Visual Studio Code`, `"gc"` → `Google Chrome`), offloaded via `tauri::async_runtime::spawn_blocking`. Added 14-day half-life frecency tracking (`launcher_usage.json`, async coalesced writes), `launcherUsageTracking` setting + **Clear usage history** button in **Settings → Quick Launcher**, and matched-letter highlighting in `LauncherApp.svelte`.
+
+### L3 Search Benchmarks (Release Build `dock.exe`, `157` Indexed Apps)
+
+| Query | Length | Rust Avg (`max`) | End-to-End IPC Avg | Top Result & Highlight |
+|---|---:|---:|---:|---|
+| `"c"` | 1 | **`0.054 ms`** (`0.092 ms`) | **`2.022 ms`** | `Clock` `[0]` |
+| `"chr"` | 3 | **`0.053 ms`** (`0.123 ms`) | **`2.870 ms`** | `Google Chrome` (`<mark>Chr</mark>`) |
+| `"vsc"` | 3 | **`0.046 ms`** (`0.076 ms`) | **`1.902 ms`** | `Visual Studio Code` `[0, 7, 14]` |
+| `"set"` | 3 | **`0.073 ms`** (`0.115 ms`) | **`2.018 ms`** | `Settings` `[0, 1, 2]` |
+| `"calc"` | 4 | **`0.038 ms`** (`0.071 ms`) | **`1.810 ms`** | `Calculator` `[0, 1, 2, 3]` |
+| `"chrome"` | 6 | **`0.040 ms`** (`0.109 ms`) | **`1.834 ms`** | `Google Chrome` `[7..12]` |
+| `""` (empty) | 0 | **`0.063 ms`** (`0.107 ms`) | **`1.850 ms`** | Recent fallback (`Brave`, `Discord`, …) |
+
+### Idle CPU After Startup Scan Finishes
+
+| Sample | Elapsed | `dock.exe` CPU | Machine % |
+|---|---:|---:|---:|
+| Settled idle (6 s after launch) | `15.03 s` | **`0.0000 s`** | **`0.000%`** |
+
+*Note:* All queries run **~0.04–0.07 ms** in Rust (`< 10 ms` target by >130×) and **1.8–2.9 ms** end-to-end IPC (`< 50 ms` target by >17×). An initial sample taken only 1.5 s after startup searches read `0.4687 s` due to launch/warmup overlap; the settled sample above confirms **`0.000%`** idle CPU.
