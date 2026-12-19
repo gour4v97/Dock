@@ -62,12 +62,10 @@ button, input, select {
   border-color: color-mix(in srgb, var(--accent) 68%, rgba(255, 255, 255, 0.15));
   background: linear-gradient(
     145deg,
-    color-mix(in srgb, var(--accent) 16%, rgba(16, 20, 32, 0.88)),
-    rgba(10, 13, 20, 0.84)
+    color-mix(in srgb, var(--accent) 16%, rgba(16, 20, 32, 0.9)),
+    rgba(10, 13, 20, 0.86)
   );
-  box-shadow:
-    0 14px 38px color-mix(in srgb, var(--accent) 28%, transparent),
-    inset 0 0 16px color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 :root[data-theme='light'][data-widget-style='neon'] .surface,
 :root[data-theme='light'] [data-widget-style='neon'] .surface {
@@ -80,13 +78,24 @@ button, input, select {
 
 [data-widget-style='minimal'] .surface {
   border-color: transparent;
-  background: rgba(12, 16, 24, 0.24);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  background: rgba(12, 16, 24, 0.28);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
 }
 :root[data-theme='light'][data-widget-style='minimal'] .surface,
 :root[data-theme='light'] [data-widget-style='minimal'] .surface {
-  background: rgba(255, 255, 255, 0.38);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
+}
+
+/* Performance mode: flat crisp surfaces, no blur/glow/shadow overhead */
+[data-performance-mode='true'] .surface {
+  background: rgba(18, 22, 32, 0.94);
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  transition: none !important;
+}
+:root[data-theme='light'][data-performance-mode='true'] .surface {
+  background: rgba(246, 248, 252, 0.96);
 }
 
 /* Dock icon shapes */
@@ -116,6 +125,6 @@ button, input, select {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.14s ease, transform 0.14s ease, bottom 0.16s ease;
+  transition: opacity 0.14s ease, transform 0.14s ease;
   z-index: 10;
 }

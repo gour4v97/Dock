@@ -46,6 +46,8 @@ export type Settings = {
   alwaysOnTop: boolean;
   opacity: number; // 0.3 - 1.0
   blur: BlurMode;
+  performanceMode: boolean;
+  launcherUsageTracking: boolean;
   theme: 'dark' | 'light';
   accent: string;
   wallpaperUrl?: string;
@@ -94,6 +96,10 @@ export type Settings = {
     x: number | null;
     y: number | null;
   };
+  launcher: {
+    enabled: boolean;
+    hotkey: string;
+  };
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -101,7 +107,9 @@ export const DEFAULT_SETTINGS: Settings = {
   locked: false,
   alwaysOnTop: false,
   opacity: 0.85,
-  blur: 'acrylic',
+  blur: 'mica',
+  performanceMode: false,
+  launcherUsageTracking: true,
   theme: 'dark',
   accent: '#6b8bff',
   font: 'Inter',
@@ -138,7 +146,8 @@ export const DEFAULT_SETTINGS: Settings = {
     y: null
   },
   weather: { enabled: true, city: 'New Delhi', unit: 'celsius' },
-  calendar: { enabled: true, monitorKey: 'primary', size: 'medium', x: null, y: null }
+  calendar: { enabled: true, monitorKey: 'primary', size: 'medium', x: null, y: null },
+  launcher: { enabled: true, hotkey: 'Alt+Space' }
 };
 
 export const settings = writable<Settings>(DEFAULT_SETTINGS);
@@ -167,6 +176,10 @@ function mergeSettings(partial: Partial<Settings>): Settings {
   merged.calendar = {
     ...base.calendar,
     ...(partial.calendar ?? {})
+  };
+  merged.launcher = {
+    ...base.launcher,
+    ...(partial.launcher ?? {})
   };
   return merged;
 }
@@ -318,6 +331,18 @@ export function patchCalendar(patch: Partial<Settings['calendar']>) {
       ...current,
       calendar: {
         ...current.calendar,
+        ...patch
+      }
+    })
+  );
+}
+
+export function patchLauncher(patch: Partial<Settings['launcher']>) {
+  settings.update((current) =>
+    mergeSettings({
+      ...current,
+      launcher: {
+        ...current.launcher,
         ...patch
       }
     })

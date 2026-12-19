@@ -29,23 +29,63 @@
     getDockMetrics
   } from '../../lib/config/paths';
 
-  $: applyTheme($settings);
+  let batterySaver = false;
+  let autoPerfFallback = false;
+  let slowFrameCount = 0;
+  let slowFrameSumMs = 0;
+
+  $: effectivePerfMode = Boolean($settings.performanceMode) || batterySaver || autoPerfFallback;
+  $: applyTheme($settings, effectivePerfMode);
 
   let ready = false;
   let lastPositionKey = '';
   let rootEl: HTMLElement | null = null;
   let barEl: HTMLElement | null = null;
+  let barLeft = 0;
+  let barWidth = 0;
+  let barHover = false;
+  let stripHover = false;
+  let dockHoveredSent = false;
+  let leaveTimer: number | undefined;
 
   function syncHitRect() {
     if (!barEl) return;
-    const rect = barEl.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
+    const width = barEl.offsetWidth;
+    const height = barEl.offsetHeight;
+    if (width <= 0 || height <= 0) return;
+    barLeft = barEl.offsetLeft;
+    barWidth = width;
     void invoke('set_dock_hit_rect', {
-      x: rect.left,
-      y: rect.top,
-      width: rect.width,
-      height: rect.height
+      x: barEl.offsetLeft,
+      y: barEl.offsetTop,
+      width,
+      height,
+      corner: $settings.widgetCorner ?? 'rounded'
     });
+  }
+
+  function sendDockHovered(next: boolean) {
+    if (dockHoveredSent === next) return;
+    dockHoveredSent = next;
+    void invoke('set_dock_hovered', { hovered: next });
+  }
+
+  function updateDockHoverState() {
+    const active = barHover || stripHover || dragIndex !== null;
+    if (active) {
+      if (leaveTimer) {
+        clearTimeout(leaveTimer);
+        leaveTimer = undefined;
+      }
+      sendDockHovered(true);
+    } else if (dockHoveredSent && !leaveTimer) {
+      leaveTimer = window.setTimeout(() => {
+        leaveTimer = undefined;
+        if (!barHover && !stripHover && dragIndex === null) {
+          sendDockHovered(false);
+        }
+      }, 220);
+    }
   }
 
   function trackBar(node: HTMLElement) {
@@ -63,7 +103,7 @@
 
   $: shortcuts = $settings.dock.shortcuts;
   $: enabled = $settings.dock.enabled;
-  $: magnify = $settings.dock.magnify;
+  $: magnify = $settings.dock.magnify && !effectivePerfMode;
   $: autoHide = $settings.dock.autoHide;
   $: autoHideTaskbar = $settings.dock.autoHideTaskbar;
   $: showOpenApps = $settings.dock.showOpenApps;
@@ -72,9 +112,14 @@
   $: monitorKey = $settings.dock.monitorKey;
   $: dockSize = $settings.dock.size ?? 'medium';
   $: metrics = getDockMetrics(dockSize);
+  $: widgetCorner = $settings.widgetCorner ?? 'rounded';
   $: iconShape = $settings.dock.iconShape;
   $: iconStyle = $settings.dock.iconStyle;
   $: positionKey = `${shortcuts.length}:${openApps.length}:${monitorKey}:${activeAppBar}:${dockSize}`;
+
+  $: if (ready && widgetCorner) {
+    syncHitRect();
+  }
 
   let autoHidden = false;
 
@@ -88,7 +133,10 @@
   }
 
   $: if (ready) {
-    void invoke('set_vibrancy', { theme: $settings.theme, blur: $settings.blur });
+    void invoke('set_vibrancy', {
+      theme: $settings.theme,
+      blur: effectivePerfMode ? 'none' : $settings.blur
+    });
   }
 
   $: if (ready) {
@@ -177,18 +225,49 @@
 
   $: waveRadius = (metrics.itemSize + metrics.gap) * 2.2;
 
-  let scales: number[] = [];
-  let velocities: number[] = [];
-  let targetScales: number[] = [];
+  const scales: number[] = [];
+  const velocities: number[] = [];
+  const targetScales: number[] = [];
+  const slotEls: (HTMLElement | null)[] = [];
   let pointerX: number | null = null;
   let springFrame: number | null = null;
   let lastSpringTime = 0;
 
+  function applyScaleStyle(index: number, value: number) {
+    const el = slotEls[index];
+    if (el) {
+      el.style.setProperty('--scale', value === 1 ? '1' : value.toFixed(4));
+    }
+  }
+
+  function springSlot(node: HTMLElement, index: number) {
+    slotEls[index] = node;
+    applyScaleStyle(index, scales[index] ?? 1);
+    return {
+      update(nextIndex: number) {
+        if (slotEls[index] === node) slotEls[index] = null;
+        index = nextIndex;
+        slotEls[index] = node;
+        applyScaleStyle(index, scales[index] ?? 1);
+      },
+      destroy() {
+        if (slotEls[index] === node) slotEls[index] = null;
+      }
+    };
+  }
+
   function syncScaleArrays(count: number) {
     if (scales.length === count) return;
-    scales = Array.from({ length: count }, (_, i) => scales[i] ?? 1);
-    velocities = Array.from({ length: count }, (_, i) => velocities[i] ?? 0);
-    targetScales = Array.from({ length: count }, () => 1);
+    const prevLen = scales.length;
+    scales.length = count;
+    velocities.length = count;
+    targetScales.length = count;
+    slotEls.length = count;
+    for (let i = prevLen; i < count; i++) {
+      scales[i] = 1;
+      velocities[i] = 0;
+      targetScales[i] = 1;
+    }
   }
 
   $: syncScaleArrays(shortcuts.length + openApps.length);
@@ -198,16 +277,29 @@
   }
 
   function stepSpring(now: number) {
-    const dt = lastSpringTime ? Math.min(0.032, (now - lastSpringTime) / 1000) : 0.016;
+    const rawDtMs = lastSpringTime ? now - lastSpringTime : 16;
+    const dt = Math.min(0.032, rawDtMs / 1000);
+    if (lastSpringTime && !effectivePerfMode && pointerX !== null) {
+      slowFrameCount += 1;
+      slowFrameSumMs += rawDtMs;
+      if (slowFrameCount >= 25) {
+        if (slowFrameSumMs / slowFrameCount > 22) {
+          autoPerfFallback = true;
+        }
+        slowFrameCount = 0;
+        slowFrameSumMs = 0;
+      }
+    }
     lastSpringTime = now;
 
     let active = false;
-    const nextScales = [...scales];
 
-    for (let i = 0; i < nextScales.length; i++) {
+    for (let i = 0; i < scales.length; i++) {
       const target = targetScales[i] ?? 1;
-      let s = nextScales[i] ?? 1;
+      let s = scales[i] ?? 1;
       let v = velocities[i] ?? 0;
+
+      if (s === target && v === 0) continue;
 
       const force = (target - s) * SPRING_STIFFNESS;
       v = (v + force * dt) * Math.max(0, 1 - SPRING_DAMPING * dt);
@@ -220,11 +312,10 @@
         active = true;
       }
 
-      nextScales[i] = s;
+      scales[i] = s;
       velocities[i] = v;
+      applyScaleStyle(i, s);
     }
-
-    scales = nextScales;
 
     if (active) {
       springFrame = requestAnimationFrame(stepSpring);
@@ -243,19 +334,22 @@
   function updateWaveTargets() {
     const total = shortcuts.length + openApps.length;
     if (!magnify || dragIndex !== null || pointerX === null) {
-      targetScales = Array.from({ length: total }, () => 1);
+      for (let i = 0; i < total; i++) targetScales[i] = 1;
     } else {
       const step = metrics.itemSize + metrics.gap;
       const openDividerOffset =
         shortcuts.length > 0 && openApps.length > 0 ? DOCK_DIVIDER_WIDTH + metrics.gap : 0;
-      targetScales = Array.from({ length: total }, (_, idx) => {
+      for (let idx = 0; idx < total; idx++) {
         const extra = idx >= shortcuts.length ? openDividerOffset : 0;
         const center = idx * step + extra + metrics.itemSize / 2;
-        const dist = Math.abs(pointerX! - center);
-        if (dist >= waveRadius) return 1;
-        const falloff = 0.5 * (1 + Math.cos((Math.PI * dist) / waveRadius));
-        return 1 + (WAVE_MAX_SCALE - 1) * falloff;
-      });
+        const dist = Math.abs(pointerX - center);
+        if (dist >= waveRadius) {
+          targetScales[idx] = 1;
+        } else {
+          const falloff = 0.5 * (1 + Math.cos((Math.PI * dist) / waveRadius));
+          targetScales[idx] = 1 + (WAVE_MAX_SCALE - 1) * falloff;
+        }
+      }
     }
     ensureSpringRunning();
   }
@@ -471,6 +565,11 @@
 
   onMount(async () => {
     await initSettings();
+    try {
+      batterySaver = await invoke<boolean>('is_battery_saver_active');
+    } catch {
+      batterySaver = false;
+    }
     void hydrateMissingIcons($settings.dock.shortcuts);
     void resolveMissingLnkHints($settings.dock.shortcuts);
 
@@ -499,14 +598,16 @@
 
     const appWindow = getCurrentWindow();
 
+    const initOpen = openApps.length;
+    const initKey = `${$settings.dock.shortcuts.length}:${initOpen}:${$settings.dock.monitorKey}:${$settings.dock.enabled && $settings.dock.appBarMode}:${$settings.dock.size ?? 'medium'}`;
     await positionDock(
       $settings.dock.shortcuts.length,
       $settings.dock.monitorKey,
-      openApps.length,
+      initOpen,
       $settings.dock.enabled && $settings.dock.appBarMode,
       $settings.dock.size
     );
-    lastPositionKey = `${$settings.dock.shortcuts.length}:${openApps.length}:${$settings.dock.monitorKey}:${$settings.dock.enabled && $settings.dock.appBarMode}:${$settings.dock.size ?? 'medium'}`;
+    lastPositionKey = initKey;
     syncHitRect();
 
     const rootObserver = new ResizeObserver(syncHitRect);
@@ -527,6 +628,7 @@
 
     return () => {
       if (springFrame !== null) cancelAnimationFrame(springFrame);
+      if (leaveTimer) clearTimeout(leaveTimer);
       unlistenRunning();
       unlistenAutoHide();
       unlistenDisplays();
@@ -537,6 +639,22 @@
 </script>
 
 <main class="dock-root" bind:this={rootEl}>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="reveal-strip"
+    class:active={autoHidden || dockHoveredSent}
+    style="left: {barLeft}px; width: {barWidth}px"
+    aria-hidden="true"
+    on:mouseenter={() => {
+      stripHover = true;
+      updateDockHoverState();
+    }}
+    on:mouseleave={() => {
+      stripHover = false;
+      updateDockHoverState();
+    }}
+  ></div>
+
   <nav
     class="bar surface"
     class:auto-hidden={autoHidden}
@@ -544,6 +662,14 @@
     data-icon-style={iconStyle}
     use:trackBar
     style="gap: {metrics.gap}px; padding: {metrics.padding}px"
+    on:mouseenter={() => {
+      barHover = true;
+      updateDockHoverState();
+    }}
+    on:mouseleave={() => {
+      barHover = false;
+      updateDockHoverState();
+    }}
   >
     {#if shortcuts.length || openApps.length}
       <div
@@ -560,16 +686,19 @@
             class="slot"
             class:dragging={dragIndex === i}
             class:over={overIndex === i && dragIndex !== i}
+            use:springSlot={i}
             draggable="true"
             on:dragstart={() => {
               dragIndex = i;
               clearWaveHover();
+              updateDockHoverState();
             }}
             on:dragover|preventDefault={() => (overIndex = i)}
             on:drop|preventDefault={() => dropAt(i)}
             on:dragend={() => {
               dragIndex = null;
               overIndex = null;
+              updateDockHoverState();
             }}
             on:click|capture={swallowClickAfterDrag}
           >
@@ -577,7 +706,6 @@
               {shortcut}
               size={metrics.itemSize}
               {magnify}
-              scale={scales[i] ?? 1}
               running={isShortcutRunning(shortcut, runningExePaths, runningExeNames, lnkHintsCache)}
             />
           </div>
@@ -588,12 +716,11 @@
         {/if}
 
         {#each openApps as entry, j (entry.exePath)}
-          <div class="slot">
+          <div class="slot" use:springSlot={shortcuts.length + j}>
             <DockItem
               shortcut={toOpenShortcut(entry, openAppMeta)}
               size={metrics.itemSize}
               {magnify}
-              scale={scales[shortcuts.length + j] ?? 1}
               running={true}
               onActivate={() => focusOrMinimizeWindow(entry.hwnd)}
             />
@@ -642,6 +769,7 @@
 
 <style>
   .dock-root {
+    position: relative;
     width: 100vw;
     height: 100vh;
     padding-bottom: 6px;
@@ -649,9 +777,26 @@
     display: grid;
     place-items: end center;
     background: transparent;
+    pointer-events: none;
+  }
+
+  .reveal-strip {
+    position: fixed;
+    bottom: 0;
+    height: 6px;
+    pointer-events: none;
+    background: transparent;
+    z-index: 0;
+  }
+  .reveal-strip.active {
+    pointer-events: auto;
+    background: rgba(0, 0, 0, 0.01);
   }
 
   .bar {
+    position: relative;
+    z-index: 1;
+    pointer-events: auto;
     display: flex;
     align-items: flex-end;
     border-radius: var(--widget-radius-lg, 24px);

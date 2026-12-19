@@ -82,6 +82,48 @@ function loadImageElement(src: string): Promise<HTMLImageElement> {
   });
 }
 
+const monoIconCache = new Map<string, string>();
+
+/** Pre-compute a grayscale/contrast-boosted PNG data URL once so animated mono tiles skip CSS filters. */
+export async function toMonoIconDataUrl(iconUrl: string): Promise<string | undefined> {
+  if (!iconUrl) return undefined;
+  const cached = monoIconCache.get(iconUrl);
+  if (cached) return cached;
+
+  try {
+    const img = await loadImageElement(iconUrl);
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return undefined;
+
+    ctx.drawImage(img, 0, 0, size, size);
+    const imageData = ctx.getImageData(0, 0, size, size);
+    const data = imageData.data;
+    const contrast = 1.08;
+    const brightness = 1.04;
+
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] === 0) continue;
+      let lum = (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) * brightness;
+      lum = (lum - 128) * contrast + 128;
+      const v = Math.max(0, Math.min(255, Math.round(lum)));
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+    }
+
+    ctx.putImageData(imageData, 0, 0);
+    const out = canvas.toDataURL('image/png');
+    monoIconCache.set(iconUrl, out);
+    return out;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Extract a dominant brand colour from an icon image (preferring saturated
  * non-white/non-black pixels, falling back to the main visible tone for

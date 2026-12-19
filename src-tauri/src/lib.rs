@@ -1,11 +1,13 @@
 mod icons;
+mod launcher;
+mod launcher_index;
 mod running;
 mod taskbar;
 mod wallpaper;
 
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Mutex,
+    atomic::{AtomicIsize, Ordering},
+    Mutex, OnceLock,
 };
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem},
@@ -29,16 +31,32 @@ struct LogicalRect {
     height: f64,
 }
 
-#[derive(Default)]
-struct DockHitBounds(Mutex<Option<LogicalRect>>);
+struct DockRegionState {
+    bar: Option<LogicalRect>,
+    corner: String,
+    hovered: bool,
+    auto_hide_enabled: bool,
+    has_maximized: bool,
+    last_auto_hidden: Option<bool>,
+    last_rgn: Option<(i32, i32, i32, i32, i32)>,
+}
 
-struct DockAutoHide(AtomicBool);
-
-impl Default for DockAutoHide {
+impl Default for DockRegionState {
     fn default() -> Self {
-        Self(AtomicBool::new(true))
+        Self {
+            bar: None,
+            corner: "rounded".to_string(),
+            hovered: false,
+            auto_hide_enabled: true,
+            has_maximized: false,
+            last_auto_hidden: None,
+            last_rgn: None,
+        }
     }
 }
+
+#[derive(Default)]
+struct DockRegion(Mutex<DockRegionState>);
 
 #[cfg(target_os = "windows")]
 fn tint_for(theme: &str) -> (u8, u8, u8, u8) {
@@ -69,7 +87,24 @@ fn apply_vibrancy_all(app: &tauri::AppHandle, theme: &str, blur: &str) {
 
 #[tauri::command]
 fn set_vibrancy(app: tauri::AppHandle, theme: String, blur: Option<String>) {
-    apply_vibrancy_all(&app, &theme, blur.as_deref().unwrap_or("acrylic"));
+    apply_vibrancy_all(&app, &theme, blur.as_deref().unwrap_or("mica"));
+}
+
+#[tauri::command]
+fn is_battery_saver_active() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+        let mut status: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+        if unsafe { GetSystemPowerStatus(&mut status) } != 0 {
+            return status.SystemStatusFlag == 1;
+        }
+        false
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
 }
 
 fn apply_always_on_top_all(app: &tauri::AppHandle, enabled: bool) {
@@ -105,25 +140,218 @@ fn set_widgets_always_on_top(app: tauri::AppHandle, enabled: bool) {
     apply_always_on_top_all(&app, enabled);
 }
 
+#[cfg(target_os = "windows")]
+fn apply_dock_window_region(
+    window: &tauri::WebviewWindow,
+    rgn_spec: (i32, i32, i32, i32, i32),
+) {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Graphics::Gdi::{
+        CreateRectRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn,
+    };
+
+    let Ok(raw_hwnd) = window.hwnd() else {
+        return;
+    };
+    let hwnd = raw_hwnd.0 as HWND;
+    let (left, top, right, bottom, ellipse) = rgn_spec;
+    if right <= left || bottom <= top {
+        return;
+    }
+
+    unsafe {
+        let hrgn = if ellipse > 2 {
+            CreateRoundRectRgn(left, top, right, bottom, ellipse, ellipse)
+        } else {
+            CreateRectRgn(left, top, right, bottom)
+        };
+        if !hrgn.is_null() && SetWindowRgn(hwnd, hrgn, 1) == 0 {
+            DeleteObject(hrgn);
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn compute_dock_region(
+    state: &DockRegionState,
+    ww: i32,
+    wh: i32,
+    scale: f64,
+    should_auto_hide: bool,
+) -> Option<(i32, i32, i32, i32, i32)> {
+    let bar = state.bar?;
+    if ww <= 0 || wh <= 0 {
+        return None;
+    }
+
+    let bar_left = (bar.x * scale).round() as i32;
+    let bar_top = (bar.y * scale).round() as i32;
+    let bar_right = ((bar.x + bar.width) * scale).round() as i32;
+    let bar_bottom = ((bar.y + bar.height) * scale).round() as i32;
+
+    if should_auto_hide {
+        let strip_h = (6.0 * scale).round().max(4.0) as i32;
+        return Some((
+            bar_left.clamp(0, ww),
+            (wh - strip_h).max(0),
+            bar_right.clamp(0, ww),
+            wh,
+            0,
+        ));
+    }
+
+    let corner_px = match state.corner.as_str() {
+        "pill" => 38.0,
+        "sharp" => 10.0,
+        _ => 24.0,
+    };
+
+    if state.hovered {
+        let x_pad = (18.0 * scale).round() as i32;
+        let left = (bar_left - x_pad).max(0);
+        let right = (bar_right + x_pad).min(ww);
+        let top = 0;
+        let bottom = wh;
+        let r_px = (corner_px * scale).min(((bottom - top) as f64) * 0.5);
+        return Some((left, top, right, bottom, (2.0 * r_px).round() as i32));
+    }
+
+    // Tight rounded region matching the visible bar (+3px for corner AA and shadow),
+    // leaving the empty space above and beside it completely click-through.
+    let pad_x = (3.0 * scale).round() as i32;
+    let pad_top = (4.0 * scale).round() as i32;
+    let pad_bottom = (3.0 * scale).round() as i32;
+    let left = (bar_left - pad_x).max(0);
+    let top = (bar_top - pad_top).max(0);
+    let right = (bar_right + pad_x).min(ww);
+    let bottom = (bar_bottom + pad_bottom).min(wh);
+    let r_px = (corner_px * scale).min(((bottom - top) as f64) * 0.5);
+    Some((left, top, right, bottom, (2.0 * r_px).round() as i32))
+}
+
+fn sync_dock_region_and_auto_hide(app: &tauri::AppHandle, recheck_maximized: bool) {
+    let Some(window) = app.get_webview_window("dock") else {
+        return;
+    };
+
+    let appbar_active = app
+        .try_state::<taskbar::AppBarState>()
+        .map(|s| s.is_active())
+        .unwrap_or(false);
+
+    #[cfg(target_os = "windows")]
+    let maximized_now = if recheck_maximized {
+        Some(has_maximized_window_on_monitor(&window))
+    } else {
+        None
+    };
+
+    let (Ok(size), Ok(scale)) = (window.outer_size(), window.scale_factor()) else {
+        return;
+    };
+
+    let (emit_auto_hide, apply_rgn) = {
+        let state_arc = app.state::<DockRegion>();
+        let Ok(mut state) = state_arc.0.lock() else {
+            return;
+        };
+
+        #[cfg(target_os = "windows")]
+        if let Some(m) = maximized_now {
+            state.has_maximized = m;
+        }
+
+        let effective_auto_hide = state.auto_hide_enabled && !appbar_active;
+        let should_auto_hide = effective_auto_hide && state.has_maximized && !state.hovered;
+
+        let emit_change = if state.last_auto_hidden != Some(should_auto_hide) {
+            state.last_auto_hidden = Some(should_auto_hide);
+            Some(should_auto_hide)
+        } else {
+            None
+        };
+
+        #[cfg(target_os = "windows")]
+        let rgn = compute_dock_region(
+            &state,
+            size.width as i32,
+            size.height as i32,
+            scale,
+            should_auto_hide,
+        )
+        .filter(|next| {
+            if state.last_rgn != Some(*next) {
+                state.last_rgn = Some(*next);
+                true
+            } else {
+                false
+            }
+        });
+
+        #[cfg(not(target_os = "windows"))]
+        let rgn: Option<(i32, i32, i32, i32, i32)> = None;
+
+        (emit_change, rgn)
+    };
+
+    if let Some(hidden) = emit_auto_hide {
+        let _ = app.emit(DOCK_AUTO_HIDE_EVENT, hidden);
+    }
+
+    #[cfg(target_os = "windows")]
+    if let Some(spec) = apply_rgn {
+        apply_dock_window_region(&window, spec);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = apply_rgn;
+}
+
 #[tauri::command]
 fn set_dock_hit_rect(
-    state: tauri::State<'_, DockHitBounds>,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, DockRegion>,
     x: f64,
     y: f64,
     width: f64,
     height: f64,
+    corner: Option<String>,
 ) {
     if width <= 0.0 || height <= 0.0 {
         return;
     }
     if let Ok(mut guard) = state.0.lock() {
-        *guard = Some(LogicalRect { x, y, width, height });
+        guard.bar = Some(LogicalRect { x, y, width, height });
+        if let Some(c) = corner {
+            guard.corner = c;
+        }
+        guard.last_rgn = None;
+    }
+    sync_dock_region_and_auto_hide(&app, false);
+}
+
+#[tauri::command]
+fn set_dock_hovered(app: tauri::AppHandle, state: tauri::State<'_, DockRegion>, hovered: bool) {
+    let changed = if let Ok(mut guard) = state.0.lock() {
+        if guard.hovered != hovered {
+            guard.hovered = hovered;
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+    if changed {
+        sync_dock_region_and_auto_hide(&app, false);
     }
 }
 
 #[tauri::command]
-fn set_dock_auto_hide(state: tauri::State<'_, DockAutoHide>, enabled: bool) {
-    state.0.store(enabled, Ordering::Relaxed);
+fn set_dock_auto_hide(app: tauri::AppHandle, state: tauri::State<'_, DockRegion>, enabled: bool) {
+    if let Ok(mut guard) = state.0.lock() {
+        guard.auto_hide_enabled = enabled;
+    }
+    sync_dock_region_and_auto_hide(&app, enabled);
 }
 
 #[cfg(target_os = "windows")]
@@ -217,133 +445,210 @@ fn display_topology_signature() -> (i32, i32, i32, i32, i32) {
 }
 
 #[cfg(target_os = "windows")]
-fn start_dock_click_through_watcher(app: tauri::AppHandle) {
-    use std::time::{Duration, Instant};
-    use windows_sys::Win32::Foundation::{HWND, POINT};
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow};
+static EVENT_APP: OnceLock<tauri::AppHandle> = OnceLock::new();
+#[cfg(target_os = "windows")]
+static LAST_FG_HWND: AtomicIsize = AtomicIsize::new(0);
+#[cfg(target_os = "windows")]
+static LAST_FG_STATE: Mutex<Option<(isize, i32, i32, isize)>> = Mutex::new(None);
+#[cfg(target_os = "windows")]
+static LAST_TOPOLOGY: Mutex<Option<(i32, i32, i32, i32, i32)>> = Mutex::new(None);
 
-    std::thread::spawn(move || {
-        let mut ignoring: Option<bool> = None;
-        let mut last_auto_hidden: Option<bool> = None;
-        let mut has_maximized = false;
-        let mut last_max_check = Instant::now() - Duration::from_secs(1);
-        let mut last_topology = display_topology_signature();
-        let mut last_topology_check = Instant::now();
+#[cfg(target_os = "windows")]
+fn start_dock_event_watcher(app: tauri::AppHandle) {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW,
+        GetWindowThreadProcessId, IsIconic, IsZoomed, RegisterClassW, TranslateMessage,
+        EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
+        EVENT_SYSTEM_MINIMIZESTART, MSG, OBJID_WINDOW, SPI_SETWORKAREA, WINEVENT_OUTOFCONTEXT,
+        WINEVENT_SKIPOWNPROCESS, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE, WNDCLASSW,
+        WS_EX_TOOLWINDOW, WS_POPUP,
+    };
 
-        loop {
-            if last_topology_check.elapsed() >= Duration::from_millis(500) {
-                let current_topology = display_topology_signature();
-                if current_topology != last_topology {
-                    last_topology = current_topology;
+    let _ = EVENT_APP.set(app.clone());
+    if let Ok(mut guard) = LAST_TOPOLOGY.lock() {
+        *guard = Some(display_topology_signature());
+    }
+
+    unsafe extern "system" fn win_event_proc(
+        _hook: HWINEVENTHOOK,
+        event: u32,
+        hwnd: HWND,
+        id_object: i32,
+        id_child: i32,
+        _id_event_thread: u32,
+        _dwms_event_time: u32,
+    ) {
+        let Some(app) = EVENT_APP.get() else {
+            return;
+        };
+        let dock_hwnd = app
+            .get_webview_window("dock")
+            .and_then(|w| w.hwnd().ok())
+            .map(|h| h.0 as HWND);
+
+        match event {
+            EVENT_SYSTEM_FOREGROUND => {
+                if !hwnd.is_null() && Some(hwnd) != dock_hwnd {
+                    LAST_FG_HWND.store(hwnd as isize, Ordering::Relaxed);
+                    running::record_external_foreground(hwnd as isize);
+                    let snap = (
+                        hwnd as isize,
+                        IsZoomed(hwnd),
+                        IsIconic(hwnd),
+                        MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) as isize,
+                    );
+                    if let Ok(mut guard) = LAST_FG_STATE.lock() {
+                        *guard = Some(snap);
+                    }
+                }
+                sync_dock_region_and_auto_hide(app, true);
+            }
+            EVENT_SYSTEM_MINIMIZESTART | EVENT_SYSTEM_MINIMIZEEND => {
+                sync_dock_region_and_auto_hide(app, true);
+            }
+            EVENT_OBJECT_LOCATIONCHANGE => {
+                if id_object != OBJID_WINDOW || id_child != 0 || hwnd.is_null() {
+                    return;
+                }
+                if (hwnd as isize) != LAST_FG_HWND.load(Ordering::Relaxed) {
+                    return;
+                }
+                let snap = (
+                    hwnd as isize,
+                    IsZoomed(hwnd),
+                    IsIconic(hwnd),
+                    MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) as isize,
+                );
+                let changed = if let Ok(mut guard) = LAST_FG_STATE.lock() {
+                    if *guard != Some(snap) {
+                        *guard = Some(snap);
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+                if !changed {
+                    return;
+                }
+                sync_dock_region_and_auto_hide(app, true);
+            }
+            _ => {}
+        }
+    }
+
+    unsafe extern "system" fn display_wnd_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        let is_display_or_workarea = msg == WM_DISPLAYCHANGE
+            || msg == WM_DPICHANGED
+            || (msg == WM_SETTINGCHANGE && wparam as u32 == SPI_SETWORKAREA);
+        if is_display_or_workarea {
+            if let Some(app) = EVENT_APP.get() {
+                let current = display_topology_signature();
+                let changed = if let Ok(mut guard) = LAST_TOPOLOGY.lock() {
+                    if *guard != Some(current) {
+                        *guard = Some(current);
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    true
+                };
+                if changed || msg == WM_DISPLAYCHANGE {
                     let _ = app.emit(DISPLAYS_CHANGED_EVENT, ());
                 }
-                last_topology_check = Instant::now();
+                sync_dock_region_and_auto_hide(app, true);
             }
+        }
+        DefWindowProcW(hwnd, msg, wparam, lparam)
+    }
 
-            let Some(window) = app.get_webview_window("dock") else {
-                break;
-            };
-
-            let dock_hwnd = window.hwnd().ok().map(|h| h.0 as HWND);
-            let fg = unsafe { GetForegroundWindow() };
-            if !fg.is_null() && Some(fg) != dock_hwnd {
-                running::record_external_foreground(fg as isize);
-            }
-
-            if !window.is_visible().unwrap_or(false) {
-                std::thread::sleep(Duration::from_millis(150));
-                continue;
-            }
-
-            let bar = app
-                .state::<DockHitBounds>()
-                .0
-                .lock()
-                .ok()
-                .and_then(|guard| *guard);
-
-            let (Some(bar), Ok(pos), Ok(size), Ok(scale)) = (
-                bar,
-                window.outer_position(),
-                window.outer_size(),
-                window.scale_factor(),
-            ) else {
-                std::thread::sleep(Duration::from_millis(50));
-                continue;
-            };
-
-            let mut pt = POINT { x: 0, y: 0 };
-            let has_cursor = unsafe { GetCursorPos(&mut pt) != 0 };
-            if !has_cursor {
-                std::thread::sleep(Duration::from_millis(50));
-                continue;
-            }
-
-            let wx = pos.x;
-            let wy = pos.y;
-            let ww = size.width as i32;
-            let wh = size.height as i32;
-
-            let left = wx + (bar.x * scale).round() as i32;
-            let base_top = wy + (bar.y * scale).round() as i32;
-            let right = wx + ((bar.x + bar.width) * scale).round() as i32;
-            let bottom = wy + ((bar.y + bar.height) * scale).round() as i32;
-
-            // Keep hover magnification and drag-reorder active once inside the bar,
-            // while keeping the empty transparent area above/beside it click-through.
-            let was_active = ignoring == Some(false);
-            let hover_top_pad = if was_active {
-                (16.0 * scale).round() as i32
-            } else {
-                0
-            };
-            let top = (base_top - hover_top_pad).max(wy);
-
-            let inside_bar = pt.x >= left && pt.x < right && pt.y >= top && pt.y < bottom;
-            let lbutton_down = unsafe { (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) != 0 };
-
-            let appbar_active = app
-                .try_state::<taskbar::AppBarState>()
-                .map(|s| s.is_active())
-                .unwrap_or(false);
-            let auto_hide_enabled =
-                !appbar_active && app.state::<DockAutoHide>().0.load(Ordering::Relaxed);
-            if auto_hide_enabled {
-                if last_max_check.elapsed() >= Duration::from_millis(300) {
-                    has_maximized = has_maximized_window_on_monitor(&window);
-                    last_max_check = Instant::now();
+    std::thread::spawn(move || {
+        unsafe {
+            let fg = GetForegroundWindow();
+            if !fg.is_null() {
+                let mut fg_pid: u32 = 0;
+                GetWindowThreadProcessId(fg, &mut fg_pid);
+                if fg_pid != std::process::id() {
+                    LAST_FG_HWND.store(fg as isize, Ordering::Relaxed);
+                    running::record_external_foreground(fg as isize);
+                    let snap = (
+                        fg as isize,
+                        IsZoomed(fg),
+                        IsIconic(fg),
+                        MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) as isize,
+                    );
+                    if let Ok(mut guard) = LAST_FG_STATE.lock() {
+                        *guard = Some(snap);
+                    }
                 }
-            } else {
-                has_maximized = false;
             }
+            sync_dock_region_and_auto_hide(&app, true);
 
-            let reveal_edge_y = wy + wh - (10.0 * scale).round() as i32;
-            let in_reveal_strip = pt.x >= left && pt.x < right && pt.y >= reveal_edge_y;
-
-            let should_auto_hide = if !auto_hide_enabled || !has_maximized {
-                false
-            } else if last_auto_hidden == Some(false) {
-                !(inside_bar || in_reveal_strip || (was_active && lbutton_down))
-            } else {
-                !in_reveal_strip
+            let class_name: Vec<u16> = "DockEventSink\0".encode_utf16().collect();
+            let hinstance = GetModuleHandleW(std::ptr::null());
+            let wc = WNDCLASSW {
+                style: 0,
+                lpfnWndProc: Some(display_wnd_proc),
+                cbClsExtra: 0,
+                cbWndExtra: 0,
+                hInstance: hinstance,
+                hIcon: std::ptr::null_mut(),
+                hCursor: std::ptr::null_mut(),
+                hbrBackground: std::ptr::null_mut(),
+                lpszMenuName: std::ptr::null(),
+                lpszClassName: class_name.as_ptr(),
             };
+            RegisterClassW(&wc);
+            let _sink_hwnd = CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                class_name.as_ptr(),
+                class_name.as_ptr(),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                hinstance,
+                std::ptr::null(),
+            );
 
-            if last_auto_hidden != Some(should_auto_hide) {
-                let _ = app.emit(DOCK_AUTO_HIDE_EVENT, should_auto_hide);
-                last_auto_hidden = Some(should_auto_hide);
+            let _hook_fg = SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_MINIMIZEEND,
+                std::ptr::null_mut(),
+                Some(win_event_proc),
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+            );
+            let _hook_loc = SetWinEventHook(
+                EVENT_OBJECT_LOCATIONCHANGE,
+                EVENT_OBJECT_LOCATIONCHANGE,
+                std::ptr::null_mut(),
+                Some(win_event_proc),
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+            );
+
+            let mut msg: MSG = std::mem::zeroed();
+            while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
             }
-
-            let should_ignore = should_auto_hide || !(inside_bar || (was_active && lbutton_down));
-
-            if ignoring != Some(should_ignore) && window.set_ignore_cursor_events(should_ignore).is_ok() {
-                ignoring = Some(should_ignore);
-            }
-
-            let inside_window =
-                pt.x >= wx && pt.x < wx + ww && pt.y >= wy && pt.y < wy + wh;
-            let delay_ms = if inside_window || !should_ignore { 16 } else { 25 };
-            std::thread::sleep(Duration::from_millis(delay_ms));
         }
     });
 }
@@ -443,20 +748,57 @@ fn toggle_dock(app: &tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(DockHitBounds::default())
-        .manage(DockAutoHide::default())
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            open_settings(app);
+        }))
+        .manage(DockRegion::default())
+        .manage(launcher::LauncherState::default())
+        .manage(launcher_index::LauncherIndexState::default())
         .manage(taskbar::TaskbarState::default())
         .manage(taskbar::AppBarState::default())
+        .register_uri_scheme_protocol("dockicon", |ctx, request| {
+            launcher_index::handle_icon_protocol(ctx.app_handle(), request)
+        })
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|window, event| {
             if window.label() == "settings" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     let _ = window.hide();
+                }
+            } else if window.label() == launcher::LAUNCHER_LABEL {
+                launcher::handle_launcher_window_event(window, event);
+            } else if window.label() == "dock" {
+                #[cfg(target_os = "windows")]
+                if matches!(event, tauri::WindowEvent::ScaleFactorChanged { .. }) {
+                    let current = display_topology_signature();
+                    let changed = if let Ok(mut guard) = LAST_TOPOLOGY.lock() {
+                        if *guard != Some(current) {
+                            *guard = Some(current);
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+                    if changed {
+                        let _ = window.app_handle().emit(DISPLAYS_CHANGED_EVENT, ());
+                    }
+                }
+                if matches!(
+                    event,
+                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
+                ) {
+                    if let Ok(mut guard) = window.app_handle().state::<DockRegion>().0.lock() {
+                        guard.last_rgn = None;
+                    }
+                    sync_dock_region_and_auto_hide(window.app_handle(), false);
                 }
             }
         })
@@ -473,11 +815,24 @@ pub fn run() {
             taskbar::set_taskbar_auto_hide,
             taskbar::set_dock_appbar,
             set_vibrancy,
+            is_battery_saver_active,
             set_widgets_always_on_top,
             set_dock_hit_rect,
+            set_dock_hovered,
             set_dock_auto_hide,
             open_settings_window,
             open_onboarding_window,
+            launcher::show_launcher_window,
+            launcher::hide_launcher_window,
+            launcher::toggle_launcher_window,
+            launcher::set_launcher_hotkey,
+            launcher::get_launcher_hotkey_status,
+            launcher_index::launcher_search,
+            launcher_index::launcher_run,
+            launcher_index::launcher_open_location,
+            launcher_index::set_launcher_usage_tracking,
+            launcher_index::clear_launcher_usage,
+            launcher_index::get_launcher_index_stats,
             quit_app,
             export_settings_backup,
             import_settings_backup
@@ -485,6 +840,8 @@ pub fn run() {
         .setup(|app| {
             let settings_item =
                 MenuItem::with_id(app, "settings", "Open Dock Studio…", true, None::<&str>)?;
+            let launcher_item =
+                MenuItem::with_id(app, "launcher", "Open Launcher", true, None::<&str>)?;
             let dock_item =
                 CheckMenuItem::with_id(app, "dock", "Show Dock", true, true, None::<&str>)?;
             let show_item = MenuItem::with_id(app, "show", "Show Clock", true, None::<&str>)?;
@@ -495,6 +852,7 @@ pub fn run() {
                 app,
                 &[
                     &settings_item,
+                    &launcher_item,
                     &dock_item,
                     &show_item,
                     &hide_item,
@@ -502,13 +860,15 @@ pub fn run() {
                 ],
             )?;
 
-            // Acrylic blur on all widget windows, following the theme.
-            apply_vibrancy_all(app.handle(), "dark", "acrylic");
+            // Mica backdrop on widget windows by default (far lighter than Acrylic on Win11).
+            apply_vibrancy_all(app.handle(), "dark", "mica");
             apply_always_on_top_all(app.handle(), false);
+            launcher::init_launcher(app.handle());
+            launcher_index::init_index(app.handle());
             open_settings(app.handle());
 
             #[cfg(target_os = "windows")]
-            start_dock_click_through_watcher(app.handle().clone());
+            start_dock_event_watcher(app.handle().clone());
 
             running::start_running_apps_watcher(app.handle().clone());
 
@@ -517,6 +877,7 @@ pub fn run() {
                 .tooltip("dock")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "settings" => open_settings(app),
+                    "launcher" => launcher::show_launcher(app),
                     "dock" => toggle_dock(app),
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {

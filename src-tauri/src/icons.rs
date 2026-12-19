@@ -5,14 +5,94 @@ pub async fn extract_icon_data_url(path: String) -> Result<String, String> {
         .map_err(|error| format!("Icon task failed: {error}"))?
 }
 
-#[cfg(not(target_os = "windows"))]
 fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
+    use base64::{engine::general_purpose, Engine as _};
+    let png = extract_icon_png_bytes(&path)?;
+    Ok(format!(
+        "data:image/png;base64,{}",
+        general_purpose::STANDARD.encode(png)
+    ))
+}
+
+pub fn save_icon_png_for_path(path: &str, dest: &std::path::Path) -> Result<(), String> {
+    let png = extract_icon_png_bytes(path)?;
+    write_bytes_atomic(dest, &png)
+}
+
+pub fn encode_bgra_to_png_file(
+    width: u32,
+    height: u32,
+    bgra: &[u8],
+    dest: &std::path::Path,
+) -> Result<(), String> {
+    use image::{DynamicImage, ImageFormat, RgbaImage};
+    use std::io::Cursor;
+
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(4))
+        .ok_or_else(|| "Icon dimensions overflow".to_string())?;
+    if bgra.len() < expected {
+        return Err("Icon pixel buffer too short".to_string());
+    }
+
+    let mut rgba = Vec::with_capacity(expected);
+    let mut has_alpha = false;
+
+    for pixel in bgra[..expected].chunks_exact(4) {
+        let b = pixel[0];
+        let g = pixel[1];
+        let r = pixel[2];
+        let a = pixel[3];
+        if a > 0 {
+            has_alpha = true;
+        }
+        rgba.push(r);
+        rgba.push(g);
+        rgba.push(b);
+        rgba.push(a);
+    }
+
+    if !has_alpha {
+        for pixel in rgba.chunks_exact_mut(4) {
+            if pixel[0] != 0 || pixel[1] != 0 || pixel[2] != 0 {
+                pixel[3] = 255;
+            }
+        }
+    }
+
+    let image = RgbaImage::from_raw(width, height, rgba)
+        .ok_or_else(|| "Could not create PNG image from icon pixels".to_string())?;
+    let mut cursor = Cursor::new(Vec::new());
+    DynamicImage::ImageRgba8(image)
+        .write_to(&mut cursor, ImageFormat::Png)
+        .map_err(|error| format!("Could not encode icon PNG: {error}"))?;
+    write_bytes_atomic(dest, &cursor.into_inner())
+}
+
+fn write_bytes_atomic(dest: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("Could not create cache dir: {e}"))?;
+    }
+    let tmp = dest.with_extension("tmp");
+    std::fs::write(&tmp, bytes).map_err(|e| format!("Could not write temp icon: {e}"))?;
+    if std::fs::rename(&tmp, dest).is_err() {
+        let _ = std::fs::remove_file(dest);
+        std::fs::rename(&tmp, dest).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            format!("Could not finalize cached icon: {e}")
+        })?;
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn extract_icon_png_bytes(_path: &str) -> Result<Vec<u8>, String> {
     Err("Icon extraction is only supported on Windows".to_string())
 }
 
 #[cfg(target_os = "windows")]
-fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
-    use base64::{engine::general_purpose, Engine as _};
+pub fn extract_icon_png_bytes(path: &str) -> Result<Vec<u8>, String> {
     use image::{DynamicImage, ImageFormat, RgbaImage};
     use std::{
         ffi::OsStr,
@@ -195,9 +275,7 @@ fn extract_icon_data_url_blocking(path: String) -> Result<String, String> {
             .write_to(&mut cursor, ImageFormat::Png)
             .map_err(|error| format!("Could not encode icon PNG: {error}"))?;
 
-        let encoded = general_purpose::STANDARD.encode(cursor.into_inner());
-
-        Ok(format!("data:image/png;base64,{encoded}"))
+        Ok(cursor.into_inner())
     }
 }
 

@@ -45,12 +45,12 @@ These are from reading the code. Each is a strong suspect; P0 confirms with numb
 
 ## Phase P — Performance (do this first, about 1 weekend)
 
-- [ ] **P0. Measure baseline.** No code changes except `docs/PERF_LOG.md`.
+- [x] **P0. Measure baseline.** No code changes except `docs/PERF_LOG.md`.
   - Record in Task Manager (Details tab): number of `msedgewebview2.exe` processes, total RAM, idle CPU of `dock.exe` and WebView2 with the dock idle for 60 s, and while hovering icons.
   - Use WebView2 DevTools (right-click, Inspect, or enable devtools in dev) → Performance tab, record a 5 s hover over the dock; note the frame rate and the longest tasks.
   - Done when: `docs/PERF_LOG.md` has a "Baseline" table with those numbers.
   - Commit: `docs(perf): baseline measurements`
-- [ ] **P1. Delete the cursor polling thread.** The loop in `lib.rs` (about lines 205–310) goes away completely. It only exists to toggle click-through, reveal the auto-hidden dock and track the foreground window; each of those gets an event-driven replacement.
+- [x] **P1. Delete the cursor polling thread.** The loop in `lib.rs` (about lines 205–310) goes away completely. It only exists to toggle click-through, reveal the auto-hidden dock and track the foreground window; each of those gets an event-driven replacement.
   - **Click-through without reading the cursor:** shape the dock window with `SetWindowRgn` (rounded rect) to the bar rectangle that `set_dock_hit_rect` already sends. Anything outside the region is not part of the window, so Windows sends those clicks to the app behind. No `set_ignore_cursor_events`, no `GetCursorPos`.
   - **Magnification headroom:** the region includes a small headroom above the bar. If more is needed, the dock page sends `mouseenter` / `mouseleave` (the bar is inside the region, so the webview receives them) and a command grows or shrinks the region.
   - **Auto-hide reveal:** while hidden, keep a thin strip (about 4–6 px) at the screen edge inside the region and slide the bar out of view; `mouseenter` on that strip reveals the dock, `mouseleave` with a short delay hides it again. No cursor reads.
@@ -58,7 +58,7 @@ These are from reading the code. Each is a strong suspect; P0 confirms with numb
   - Done when: there is no `loop` with `thread::sleep` for the cursor in `lib.rs`, idle CPU of `dock.exe` reads 0%, and these V1 checks still pass: A1 (blur matches rounded bar), A2 (click through the empty area), C5 (auto-hide and reveal), B6 (magnification).
   - Fallback: if `SetWindowRgn` breaks the Acrylic/Mica shape or anti-aliasing on the rounded corners, use a layered window with per-pixel alpha hit-testing, or `WM_NCHITTEST` returning `HTTRANSPARENT` outside the bar rect (handled in a window subclass, still no polling).
   - Commit: `perf(dock): remove cursor polling, use window region`
-- [ ] **P2. Event-driven replacements for the rest of the old loop.** The same thread also did these jobs on a timer, so they need a home before the thread is gone (do this in the same PR as P1 if the agent can, otherwise immediately after).
+- [x] **P2. Event-driven replacements for the rest of the old loop.** The same thread also did these jobs on a timer, so they need a home before the thread is gone (do this in the same PR as P1 if the agent can, otherwise immediately after).
   - Foreground tracking (`running::record_external_foreground`): `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` on a small thread with a message loop.
   - Maximised-window check for auto-hide: re-evaluate on foreground change and on `EVENT_OBJECT_LOCATIONCHANGE` / minimize-restore events of the foreground window, instead of every 300 ms.
   - Monitor topology (`DISPLAYS_CHANGED_EVENT`): react to `WM_DISPLAYCHANGE` / Tauri's scale-factor and monitor events instead of a periodic check.
@@ -70,12 +70,12 @@ These are from reading the code. Each is a strong suspect; P0 confirms with numb
   - Stretch: merge clock + calendar + weather into ONE transparent "widgets" window with several positioned panels.
   - Done when: with only the dock enabled, there is a single dock webview (plus the hidden launcher from L1); RAM and process count drop versus P0.
   - Commit: `perf(app): create widget windows on demand`
-- [ ] **P4. Animate without re-rendering.**
+- [x] **P4. Animate without re-rendering.**
   - In `DockApp.svelte`, keep `scales`/`velocities` in plain non-reactive arrays and write `transform: scale()` directly to each item's element (element refs, or one CSS custom property per item) from the `requestAnimationFrame` loop.
   - Only use `transform` and `opacity` for animated properties. Do not animate shadows, filters or layout.
   - Done when: DevTools Performance shows no Svelte component updates during hover, and 60 fps holds.
   - Commit: `perf(dock): imperative spring animation`
-- [ ] **P5. Lighten the visuals.**
+- [x] **P5. Lighten the visuals.**
   - Replace big animated `box-shadow` / glow with a pre-rendered pseudo-element or a smaller static shadow; remove `filter` on animated tiles (pre-compute the mono look when the icon is cached).
   - Add a Settings option "Performance mode" (blur Off, no glow, no magnify) and make it the automatic fallback on battery saver or when a 60 fps measurement fails.
   - Test Acrylic vs Mica vs Off with P0's method; if Acrylic costs frames, make Mica the default and keep Acrylic as an opt-in.
@@ -98,22 +98,22 @@ These are from reading the code. Each is a strong suspect; P0 confirms with numb
 
 Goal: press a hotkey anywhere, type, hit Enter, done. The existing `search` bar (opens URLs or Google) becomes this.
 
-- [ ] **L1. Global hotkey + instant window.**
+- [x] **L1. Global hotkey + instant window.**
   - Add `tauri-plugin-global-shortcut`. Default `Alt+Space`, configurable in Settings, with a clear message if the hotkey is already taken.
   - One launcher window created hidden at startup, then only `show()` / `hide()` (never rebuilt). Centered at about 25% from the top of the active monitor, no taskbar entry, hides on Esc, on focus loss and after running a result.
   - Done when: hotkey to visible is under 100 ms and the input is focused with no click.
   - Commit: `feat(launcher): global hotkey and instant window`
-- [ ] **L2. App index.**
+- [x] **L2. App index.**
   - Rust scans Start Menu folders (`%ProgramData%\Microsoft\Windows\Start Menu\Programs` and the per-user one) for `.lnk`, plus UWP/Store apps (enumerate `shell:AppsFolder`). Reuse `resolve_shortcut_exe_hints` and `icons.rs`.
   - Keep the index in memory and in a JSON cache file so the launcher works instantly on start; refresh in the background (file watcher with the `notify` crate, or rescan when older than 10 minutes).
   - Done when: typing "chr" lists Chrome with its real icon.
   - Commit: `feat(launcher): installed-apps index`
-- [ ] **L3. Fast fuzzy search + ranking.**
+- [x] **L3. Fast fuzzy search + ranking.**
   - Match in Rust (`nucleo` or `fuzzy-matcher`), not in JS. Debounce nothing; return the top 8 results per keystroke.
   - Frecency: remember launch counts and last-used time (local JSON) and boost frequent apps. Empty query shows recent/pinned items.
   - Done when: results update in under 50 ms and the apps you use most appear first.
   - Commit: `feat(launcher): fuzzy match and frecency`
-- [ ] **L4. Result UI and keyboard model.**
+- [x] **L4. Result UI and keyboard model.**
   - Up/Down to move, Enter to run, Ctrl+Enter to run as admin, Shift+Enter to open the file location, Esc to close, Tab to complete, numbers 1–8 to pick. Same glass look and theme variables as the dock; respects light/dark and the active preset.
   - Done when: everything is usable without the mouse.
   - Commit: `feat(launcher): keyboard-first result list`
@@ -148,7 +148,7 @@ Goal: press a hotkey anywhere, type, hit Enter, done. The existing `search` bar 
 
 Goal: not "a few floating windows" but an app a normal person installs, opens, understands and trusts. Today Settings is a fixed 440×640 window and `SettingsApp.svelte` is 1826 lines.
 
-- [ ] **S1. Single instance.**
+- [x] **S1. Single instance.**
   - Add `tauri-plugin-single-instance`. Starting Dock a second time must focus the Control Center instead of creating a second dock and second hit-test loop.
   - Commit: `feat(app): single instance`
 - [ ] **S2. Control Center main window.**

@@ -7,6 +7,7 @@ export const SETTINGS_CHANGED_EVENT = 'dock://settings-changed';
 export const RUNNING_APPS_EVENT = 'dock://running-apps';
 export const DOCK_AUTO_HIDE_EVENT = 'dock://auto-hide';
 export const DISPLAYS_CHANGED_EVENT = 'dock://displays-changed';
+export const LAUNCHER_OPENED_EVENT = 'dock://launcher-opened';
 
 // Dock base window defaults (medium size)
 export const DOCK_LABEL = 'dock';
