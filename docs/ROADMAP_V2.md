@@ -98,7 +98,7 @@ These are from reading the code. Each is a strong suspect; P0 confirms with numb
 
 Goal: press a hotkey anywhere, type, hit Enter, done. The existing `search` bar (opens URLs or Google) becomes this.
 
-- [ ] **L1. Global hotkey + instant window.**
+- [x] **L1. Global hotkey + instant window.**
   - Add `tauri-plugin-global-shortcut`. Default `Alt+Space`, configurable in Settings, with a clear message if the hotkey is already taken.
   - One launcher window created hidden at startup, then only `show()` / `hide()` (never rebuilt). Centered at about 25% from the top of the active monitor, no taskbar entry, hides on Esc, on focus loss and after running a result.
   - Done when: hotkey to visible is under 100 ms and the input is focused with no click.

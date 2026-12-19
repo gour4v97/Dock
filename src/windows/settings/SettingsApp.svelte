@@ -25,6 +25,7 @@
     patchSearch,
     patchWeather,
     patchCalendar,
+    patchLauncher,
     addShortcut,
     removeShortcut,
     updateShortcut,
@@ -349,6 +350,37 @@
   let autostartError = '';
   let taskbarError = '';
 
+  // Launcher hotkey state
+  const LAUNCHER_HOTKEY_PRESETS = ['Alt+Space', 'Ctrl+Space', 'Ctrl+Shift+Space', 'Ctrl+Alt+Space'];
+  let launcherHotkeyDraft = 'Alt+Space';
+  let launcherActiveHotkey: string | null = null;
+  let launcherHotkeyError = '';
+
+  type LauncherHotkeyStatus = {
+    enabled: boolean;
+    hotkey: string;
+    activeHotkey: string | null;
+    error: string | null;
+  };
+
+  async function applyLauncherHotkey(enabled: boolean, hotkey: string) {
+    launcherHotkeyError = '';
+    const cleaned = hotkey.trim() || 'Alt+Space';
+    try {
+      const status = await invoke<LauncherHotkeyStatus>('set_launcher_hotkey', {
+        enabled,
+        hotkey: cleaned
+      });
+      launcherHotkeyDraft = status.hotkey;
+      launcherActiveHotkey = status.activeHotkey;
+      launcherHotkeyError = status.error ?? '';
+      patchLauncher({ enabled: status.enabled, hotkey: status.hotkey });
+    } catch (error) {
+      launcherHotkeyError =
+        typeof error === 'string' ? error : 'Could not update launcher hotkey';
+    }
+  }
+
   async function toggleTaskbarAutoHide(next: boolean) {
     taskbarError = '';
     patchDock({ autoHideTaskbar: next });
@@ -506,6 +538,14 @@
       } catch (error) {
         console.error('Could not check autostart state', error);
       }
+      try {
+        const status = await invoke<LauncherHotkeyStatus>('get_launcher_hotkey_status');
+        launcherHotkeyDraft = $settings.launcher.hotkey || status.hotkey;
+        launcherActiveHotkey = status.activeHotkey;
+        launcherHotkeyError = status.error ?? '';
+      } catch (error) {
+        console.error('Could not read launcher hotkey status', error);
+      }
       unlistenDisplays = await listen(DISPLAYS_CHANGED_EVENT, () => {
         void loadDisplays();
       });
@@ -525,6 +565,7 @@
     patchSearch(DEFAULT_SETTINGS.search);
     patchWeather(DEFAULT_SETTINGS.weather);
     patchCalendar(DEFAULT_SETTINGS.calendar);
+    void applyLauncherHotkey(DEFAULT_SETTINGS.launcher.enabled, DEFAULT_SETTINGS.launcher.hotkey);
   }
 
   function normaliseUrl(target: string): string {
@@ -1926,6 +1967,69 @@
         </section>
 
       {:else if activeSection === 'system'}
+        <section class="group">
+          <div class="row">
+            <div class="label">
+              <span class="title">Quick Launcher</span>
+              <span class="sub">Global hotkey to open the instant search launcher on the active monitor</span>
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={$settings.launcher.enabled}
+                on:change={(e) => void applyLauncherHotkey(e.currentTarget.checked, launcherHotkeyDraft)}
+              />
+              <span class="track"></span>
+            </label>
+          </div>
+
+          <div class="row column">
+            <div class="label">
+              <span class="title">Launcher hotkey</span>
+              <span class="sub">
+                {#if launcherHotkeyError}
+                  <span class="error-note">{launcherHotkeyError}</span>
+                {:else if $settings.launcher.enabled && launcherActiveHotkey}
+                  Active: {launcherActiveHotkey}
+                {:else if !$settings.launcher.enabled}
+                  Disabled
+                {:else}
+                  Default: Alt+Space
+                {/if}
+              </span>
+            </div>
+            <div class="add-url">
+              <input
+                placeholder="Alt+Space"
+                bind:value={launcherHotkeyDraft}
+                on:keydown={(e) => e.key === 'Enter' && void applyLauncherHotkey($settings.launcher.enabled, launcherHotkeyDraft)}
+              />
+              <button
+                class="primary"
+                on:click={() => void applyLauncherHotkey($settings.launcher.enabled, launcherHotkeyDraft)}
+              >
+                Apply
+              </button>
+              <button
+                class="ghost sm"
+                on:click={() => void invoke('show_launcher_window')}
+              >
+                Open Launcher
+              </button>
+            </div>
+            <div class="button-row">
+              {#each LAUNCHER_HOTKEY_PRESETS as preset}
+                <button
+                  class="ghost sm"
+                  on:click={() => void applyLauncherHotkey(true, preset)}
+                >
+                  {preset}
+                </button>
+              {/each}
+            </div>
+          </div>
+        </section>
+
         <section class="group">
           <div class="row">
             <div class="label">

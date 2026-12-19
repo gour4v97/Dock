@@ -1,4 +1,5 @@
 mod icons;
+mod launcher;
 mod running;
 mod taskbar;
 mod wallpaper;
@@ -733,12 +734,14 @@ pub fn run() {
             open_settings(app);
         }))
         .manage(DockRegion::default())
+        .manage(launcher::LauncherState::default())
         .manage(taskbar::TaskbarState::default())
         .manage(taskbar::AppBarState::default())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|window, event| {
             if window.label() == "settings" {
@@ -746,6 +749,8 @@ pub fn run() {
                     api.prevent_close();
                     let _ = window.hide();
                 }
+            } else if window.label() == launcher::LAUNCHER_LABEL {
+                launcher::handle_launcher_window_event(window, event);
             } else if window.label() == "dock" {
                 #[cfg(target_os = "windows")]
                 if matches!(event, tauri::WindowEvent::ScaleFactorChanged { .. }) {
@@ -794,6 +799,11 @@ pub fn run() {
             set_dock_auto_hide,
             open_settings_window,
             open_onboarding_window,
+            launcher::show_launcher_window,
+            launcher::hide_launcher_window,
+            launcher::toggle_launcher_window,
+            launcher::set_launcher_hotkey,
+            launcher::get_launcher_hotkey_status,
             quit_app,
             export_settings_backup,
             import_settings_backup
@@ -801,6 +811,8 @@ pub fn run() {
         .setup(|app| {
             let settings_item =
                 MenuItem::with_id(app, "settings", "Open Dock Studio…", true, None::<&str>)?;
+            let launcher_item =
+                MenuItem::with_id(app, "launcher", "Open Launcher", true, None::<&str>)?;
             let dock_item =
                 CheckMenuItem::with_id(app, "dock", "Show Dock", true, true, None::<&str>)?;
             let show_item = MenuItem::with_id(app, "show", "Show Clock", true, None::<&str>)?;
@@ -811,6 +823,7 @@ pub fn run() {
                 app,
                 &[
                     &settings_item,
+                    &launcher_item,
                     &dock_item,
                     &show_item,
                     &hide_item,
@@ -821,6 +834,7 @@ pub fn run() {
             // Acrylic blur on all widget windows, following the theme.
             apply_vibrancy_all(app.handle(), "dark", "acrylic");
             apply_always_on_top_all(app.handle(), false);
+            launcher::init_launcher(app.handle());
             open_settings(app.handle());
 
             #[cfg(target_os = "windows")]
@@ -833,6 +847,7 @@ pub fn run() {
                 .tooltip("dock")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "settings" => open_settings(app),
+                    "launcher" => launcher::show_launcher(app),
                     "dock" => toggle_dock(app),
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {
