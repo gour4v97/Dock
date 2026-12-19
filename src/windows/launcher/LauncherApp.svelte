@@ -17,7 +17,45 @@
     matchIndices: number[];
   };
 
-  function nameSegments(name: string, indices: number[] | undefined): Array<{ text: string; hit: boolean }> {
+  const WINDOW_WIDTH = 640;
+  const ROOT_PAD_Y = 20;
+  const BAR_HEIGHT = 62;
+  const PANEL_GAP = 8;
+  const LIST_PAD_Y = 12;
+  const ROW_HEIGHT = 56;
+  const EMPTY_HEIGHT = 68;
+  const FOOTER_HEIGHT = 35;
+
+  const appWindow = getCurrentWindow();
+
+  $: applyTheme($settings);
+
+  let query = '';
+  let results: LauncherItem[] = [];
+  let selectedIndex = 0;
+  let brokenIcons = new Set<string>();
+  let inputEl: HTMLInputElement | null = null;
+  let rowEls: Record<string, HTMLButtonElement | undefined> = {};
+  let searchSeq = 0;
+  let lastWindowHeight = ROOT_PAD_Y + BAR_HEIGHT;
+  let hintMessage = '';
+  let hintTimer: number | undefined;
+  let openAnimToggle = false;
+
+  $: hasQuery = query.trim().length > 0;
+  $: showEmptyState = hasQuery && results.length === 0;
+  $: showPanel = results.length > 0 || showEmptyState;
+  $: activeItem = results[selectedIndex] ?? null;
+  $: activeOptionId = activeItem ? optionDomId(selectedIndex) : undefined;
+
+  function optionDomId(index: number): string {
+    return `launcher-option-${index}`;
+  }
+
+  function nameSegments(
+    name: string,
+    indices: number[] | undefined
+  ): Array<{ text: string; hit: boolean }> {
     if (!indices || indices.length === 0) {
       return [{ text: name, hit: false }];
     }
@@ -36,23 +74,27 @@
     return out;
   }
 
-  const WINDOW_WIDTH = 640;
-  const BASE_HEIGHT = 86;
-  const PANEL_GAP = 8;
-  const LIST_PAD_Y = 12;
-  const ROW_HEIGHT = 48;
-
-  const appWindow = getCurrentWindow();
-
-  $: applyTheme($settings);
-
-  let query = '';
-  let results: LauncherItem[] = [];
-  let selectedIndex = 0;
-  let brokenIcons = new Set<string>();
-  let inputEl: HTMLInputElement | null = null;
-  let searchSeq = 0;
-  let lastWindowHeight = BASE_HEIGHT;
+  function formatSubtitle(item: LauncherItem): string {
+    if (item.kind === 'uwp') {
+      const pkg = item.target.split('!')[0] ?? '';
+      const publisher = pkg.split('_')[0]?.split('.')[0] ?? '';
+      return publisher && publisher.length > 1 ? `Store app · ${publisher}` : 'Store app';
+    }
+    const parts = item.target.replace(/\//g, '\\').split('\\').filter(Boolean);
+    if (parts.length >= 2) {
+      let folder = parts[parts.length - 2];
+      if (
+        parts.length >= 3 &&
+        /^(application|bin|app|current|x64|win64)$/i.test(folder)
+      ) {
+        folder = parts[parts.length - 3];
+      }
+      if (folder && !/^[a-z]:$/i.test(folder)) {
+        return `App · ${folder}`;
+      }
+    }
+    return 'App';
+  }
 
   function iconUrl(item: LauncherItem): string | null {
     if (!item.iconKey || brokenIcons.has(item.iconKey)) return null;
@@ -70,11 +112,22 @@
     return (name.trim()[0] ?? '?').toUpperCase();
   }
 
-  async function syncWindowHeight(count: number) {
-    const targetHeight =
-      count > 0
-        ? BASE_HEIGHT + PANEL_GAP + LIST_PAD_Y + count * ROW_HEIGHT + 6
-        : BASE_HEIGHT;
+  function showHint(message: string) {
+    hintMessage = message;
+    if (hintTimer) window.clearTimeout(hintTimer);
+    hintTimer = window.setTimeout(() => {
+      hintMessage = '';
+    }, 2400);
+  }
+
+  async function syncWindowHeight(count: number, emptyState: boolean) {
+    let targetHeight = ROOT_PAD_Y + BAR_HEIGHT;
+    if (count > 0) {
+      const visibleRows = Math.min(count, 8);
+      targetHeight += PANEL_GAP + LIST_PAD_Y + visibleRows * ROW_HEIGHT + FOOTER_HEIGHT + 2;
+    } else if (emptyState) {
+      targetHeight += PANEL_GAP + EMPTY_HEIGHT + FOOTER_HEIGHT + 2;
+    }
     if (targetHeight === lastWindowHeight) return;
     lastWindowHeight = targetHeight;
     try {
@@ -91,54 +144,79 @@
       if (seq !== searchSeq) return;
       results = items;
       selectedIndex = 0;
-      await syncWindowHeight(items.length);
+      await syncWindowHeight(items.length, value.trim().length > 0 && items.length === 0);
     } catch (error) {
       if (seq !== searchSeq) return;
       console.error('Launcher search failed', error);
       results = [];
-      await syncWindowHeight(0);
+      await syncWindowHeight(0, value.trim().length > 0);
     }
   }
 
-  function focusInput() {
+  function focusInput(selectAll = false) {
     inputEl?.focus();
-    inputEl?.select();
+    if (selectAll) {
+      inputEl?.select();
+    } else if (inputEl) {
+      const end = inputEl.value.length;
+      inputEl.setSelectionRange(end, end);
+    }
+  }
+
+  function scrollSelectedIntoView() {
+    const item = results[selectedIndex];
+    if (!item) return;
+    rowEls[item.id]?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function moveSelection(nextIndex: number) {
+    if (results.length === 0) return;
+    selectedIndex = nextIndex;
+    void tick().then(scrollSelectedIntoView);
   }
 
   function closeLauncher() {
     query = '';
+    hintMessage = '';
     searchSeq++;
     void invoke('hide_launcher_window');
   }
 
-  async function launchItem(item: LauncherItem) {
+  async function launchItem(item: LauncherItem, asAdmin = false) {
     closeLauncher();
     try {
-      await invoke('launcher_run', { id: item.id, asAdmin: false });
+      await invoke('launcher_run', { id: item.id, asAdmin });
     } catch (error) {
       console.error('Launcher failed to run app', item.name, error);
     }
   }
 
-  async function submit() {
-    if (results.length > 0) {
-      const picked = results[selectedIndex] ?? results[0];
-      if (picked) {
-        await launchItem(picked);
-        return;
-      }
+  async function openItemLocation(item: LauncherItem) {
+    if (item.kind === 'uwp') {
+      showHint("Store apps don't have a file location");
+      return;
     }
+    try {
+      const opened = await invoke<boolean>('launcher_open_location', { id: item.id });
+      if (opened) {
+        closeLauncher();
+      } else {
+        showHint("Store apps don't have a file location");
+      }
+    } catch (error) {
+      showHint(typeof error === 'string' ? error : 'Could not open file location');
+    }
+  }
 
+  async function openFallbackSearch() {
     const value = query.trim();
     if (!value) {
       closeLauncher();
       return;
     }
-
     const url = /^https?:\/\//i.test(value)
       ? value
       : `https://www.google.com/search?q=${encodeURIComponent(value)}`;
-
     closeLauncher();
     try {
       await openUrl(url);
@@ -147,24 +225,105 @@
     }
   }
 
+  async function submit(event?: SubmitEvent) {
+    const _ = event;
+    if (results.length > 0) {
+      const picked = results[selectedIndex] ?? results[0];
+      if (picked) {
+        await launchItem(picked, false);
+        return;
+      }
+    }
+    await openFallbackSearch();
+  }
+
   function onInput() {
+    hintMessage = '';
     void runSearch(query);
   }
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       event.preventDefault();
-      closeLauncher();
+      if (query.length > 0) {
+        query = '';
+        hintMessage = '';
+        void runSearch('');
+        focusInput(false);
+      } else {
+        closeLauncher();
+      }
       return;
     }
+
+    if (event.altKey && !event.ctrlKey && !event.metaKey) {
+      const match = /^([1-8])$/.exec(event.key) ?? /^Digit([1-8])$/.exec(event.code);
+      if (match) {
+        const idx = Number(match[1]) - 1;
+        const target = results[idx];
+        if (target) {
+          event.preventDefault();
+          void launchItem(target, false);
+        }
+        return;
+      }
+    }
+
     if (event.key === 'ArrowDown' && results.length > 0) {
       event.preventDefault();
-      selectedIndex = (selectedIndex + 1) % results.length;
+      moveSelection((selectedIndex + 1) % results.length);
       return;
     }
     if (event.key === 'ArrowUp' && results.length > 0) {
       event.preventDefault();
-      selectedIndex = (selectedIndex - 1 + results.length) % results.length;
+      moveSelection((selectedIndex - 1 + results.length) % results.length);
+      return;
+    }
+    if (event.key === 'Home' && results.length > 0) {
+      event.preventDefault();
+      moveSelection(0);
+      return;
+    }
+    if (event.key === 'End' && results.length > 0) {
+      event.preventDefault();
+      moveSelection(results.length - 1);
+      return;
+    }
+    if (event.key === 'Tab' && results.length > 0) {
+      event.preventDefault();
+      const picked = results[selectedIndex] ?? results[0];
+      if (picked) {
+        query = picked.name;
+        hintMessage = '';
+        void runSearch(query);
+        void tick().then(() => focusInput(false));
+      }
+      return;
+    }
+    if (event.key === 'Enter' && results.length > 0) {
+      const picked = results[selectedIndex] ?? results[0];
+      if (!picked) return;
+      if (event.ctrlKey && !event.shiftKey) {
+        event.preventDefault();
+        void launchItem(picked, true);
+        return;
+      }
+      if (event.shiftKey && !event.ctrlKey) {
+        event.preventDefault();
+        void openItemLocation(picked);
+        return;
+      }
+    }
+
+    // Typing always stays directed to the search input.
+    if (
+      document.activeElement !== inputEl &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.metaKey &&
+      event.key.length === 1
+    ) {
+      focusInput(false);
     }
   }
 
@@ -175,90 +334,154 @@
       await initSettings();
       await runSearch('');
       await tick();
-      focusInput();
+      focusInput(true);
       unlistenOpened = await listen(LAUNCHER_OPENED_EVENT, async () => {
         query = '';
+        hintMessage = '';
+        openAnimToggle = !openAnimToggle;
         await runSearch('');
         await tick();
-        focusInput();
+        focusInput(true);
       });
     })();
 
     return () => {
       unlistenOpened?.();
+      if (hintTimer) window.clearTimeout(hintTimer);
     };
   });
 </script>
 
 <svelte:window on:keydown={onKeyDown} />
 
-<main class="launcher-root">
-  <form class="launcher-bar surface" on:submit|preventDefault={submit}>
-    <span class="search-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24">
-        <circle cx="11" cy="11" r="6.5" />
-        <path d="m16 16 4.5 4.5" />
-      </svg>
-    </span>
+<main class="launcher-root" class:anim-a={openAnimToggle} class:anim-b={!openAnimToggle}>
+    <form class="launcher-bar surface" on:submit|preventDefault={submit}>
+      <span class="search-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="m16 16 4.5 4.5" />
+        </svg>
+      </span>
 
-    <input
-      bind:this={inputEl}
-      bind:value={query}
-      on:input={onInput}
-      placeholder="Search apps, web, or enter URL…"
-      aria-label="Dock Launcher"
-      autocomplete="off"
-      spellcheck="false"
-    />
+      <input
+        bind:this={inputEl}
+        bind:value={query}
+        on:input={onInput}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={results.length > 0}
+        aria-controls="launcher-results"
+        aria-activedescendant={activeOptionId}
+        placeholder="Search apps, web, or enter URL…"
+        aria-label="Search installed apps"
+        autocomplete="off"
+        spellcheck="false"
+      />
 
-    <div class="hints" aria-hidden="true">
-      <kbd>{$settings.launcher.hotkey}</kbd>
-      <kbd>Esc</kbd>
-    </div>
-  </form>
+      <div class="hints" aria-hidden="true">
+        <kbd>{$settings.launcher.hotkey}</kbd>
+      </div>
+    </form>
 
-  {#if results.length > 0}
-    <div class="results surface" role="listbox" aria-label="Launcher results">
-      {#each results as item, index (item.id)}
-        {@const src = iconUrl(item)}
-        <button
-          type="button"
-          class="result-row"
-          class:selected={index === selectedIndex}
-          role="option"
-          aria-selected={index === selectedIndex}
-          on:mouseenter={() => {
-            selectedIndex = index;
-          }}
-          on:click={() => {
-            void launchItem(item);
-          }}
-        >
-          <span class="item-icon" aria-hidden="true">
-            {#if src}
-              <img
-                {src}
-                alt=""
-                draggable="false"
-                on:error={() => handleIconError(item.iconKey)}
-              />
-            {:else}
-              <span class="letter-fallback">{fallbackLetter(item.name)}</span>
-            {/if}
-          </span>
-          <span class="item-name">
-            {#each nameSegments(item.name, item.matchIndices) as seg}
-              {#if seg.hit}<mark class="match">{seg.text}</mark>{:else}{seg.text}{/if}
+    {#if showPanel}
+      <section class="panel surface">
+        {#if results.length > 0}
+          <div
+            id="launcher-results"
+            class="results"
+            role="listbox"
+            aria-label="App results"
+          >
+            {#each results as item, index (item.id)}
+              {@const src = iconUrl(item)}
+              <button
+                id={optionDomId(index)}
+                bind:this={rowEls[item.id]}
+                type="button"
+                tabindex="-1"
+                class="result-row"
+                class:selected={index === selectedIndex}
+                role="option"
+                aria-selected={index === selectedIndex}
+                on:mousedown|preventDefault
+                on:mouseenter={() => {
+                  selectedIndex = index;
+                }}
+                on:click={() => {
+                  void launchItem(item, false);
+                }}
+              >
+                <span class="item-icon" aria-hidden="true">
+                  {#if src}
+                    <img
+                      {src}
+                      alt=""
+                      draggable="false"
+                      on:error={() => handleIconError(item.iconKey)}
+                    />
+                  {:else}
+                    <span class="letter-fallback">{fallbackLetter(item.name)}</span>
+                  {/if}
+                </span>
+
+                <span class="item-text">
+                  <span class="item-name">
+                    {#each nameSegments(item.name, item.matchIndices) as seg}
+                      {#if seg.hit}<mark class="match">{seg.text}</mark>{:else}{seg.text}{/if}
+                    {/each}
+                  </span>
+                  <span class="item-sub">{formatSubtitle(item)}</span>
+                </span>
+
+                <kbd class="num-badge" aria-label={`Alt+${index + 1}`}>{index + 1}</kbd>
+              </button>
             {/each}
-          </span>
-          <span class="item-kind">{item.kind === 'uwp' ? 'Store' : 'App'}</span>
-        </button>
-      {/each}
-    </div>
-  {/if}
+          </div>
+        {:else}
+          <div class="empty-state" role="status">
+            <span class="empty-title">No apps found</span>
+            <span class="empty-sub">Press Enter to search Google or open URL</span>
+          </div>
+        {/if}
+
+        <footer class="footer" aria-live="polite">
+          {#if hintMessage}
+            <span class="hint-toast">{hintMessage}</span>
+          {:else}
+            <span class="shortcut"><kbd>↵</kbd> Open</span>
+            <span class="shortcut"><kbd>Ctrl+↵</kbd> Admin</span>
+            <span class="shortcut"><kbd>Shift+↵</kbd> Folder</span>
+            <span class="shortcut"><kbd>Tab</kbd> Complete</span>
+            <span class="shortcut"><kbd>Esc</kbd> {hasQuery ? 'Clear' : 'Close'}</span>
+          {/if}
+        </footer>
+      </section>
+    {/if}
 </main>
 
 <style>
+  @keyframes launcher-in-a {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes launcher-in-b {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
   .launcher-root {
     width: 100vw;
     height: 100vh;
@@ -272,6 +495,26 @@
     background: transparent;
   }
 
+  .launcher-root.anim-a {
+    animation: launcher-in-a 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .launcher-root.anim-b {
+    animation: launcher-in-b 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .launcher-root.anim-a,
+    .launcher-root.anim-b {
+      animation: none;
+    }
+  }
+
+  :global([data-performance-mode='true']) .launcher-root.anim-a,
+  :global([data-performance-mode='true']) .launcher-root.anim-b {
+    animation: none;
+  }
+
   .launcher-bar {
     width: 100%;
     height: 62px;
@@ -281,15 +524,23 @@
     align-items: center;
     gap: 12px;
     padding: 0 16px 0 18px;
-    border-radius: var(--widget-radius-md, 18px);
-    background: linear-gradient(160deg, rgba(18, 24, 36, 0.94), rgba(10, 14, 22, 0.9));
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 var(--surface-highlight);
+    border-radius: var(--widget-radius-md, 20px);
+    background: color-mix(in srgb, var(--surface) 88%, rgba(12, 16, 26, 0.94));
+    box-shadow: var(--shadow), inset 0 1px 0 var(--surface-highlight);
+    opacity: 1;
   }
 
   :global(:root[data-theme='light']) .launcher-bar,
-  :global(:root[data-theme='light']) .results {
-    background: linear-gradient(160deg, rgba(255, 255, 255, 0.95), rgba(238, 242, 250, 0.92));
-    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22), inset 0 1px 0 var(--surface-highlight);
+  :global(:root[data-theme='light']) .panel {
+    background: color-mix(in srgb, var(--surface) 88%, rgba(248, 250, 255, 0.95));
+  }
+
+  .launcher-bar:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 72%, var(--surface-border));
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent),
+      var(--shadow),
+      inset 0 1px 0 var(--surface-highlight);
   }
 
   .search-icon {
@@ -335,35 +586,45 @@
   }
 
   kbd {
-    padding: 3px 8px;
-    border-radius: 7px;
+    padding: 2px 7px;
+    border-radius: 6px;
     border: 1px solid var(--surface-border);
     background: var(--control);
     color: var(--text-faint);
     font-family: inherit;
     font-size: 11px;
     font-weight: 600;
+    line-height: 1.3;
     white-space: nowrap;
   }
 
-  .results {
+  .panel {
     width: 100%;
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--widget-radius-md, 20px);
+    background: color-mix(in srgb, var(--surface) 88%, rgba(12, 16, 26, 0.94));
+    box-shadow: var(--shadow), inset 0 1px 0 var(--surface-highlight);
+    opacity: 1;
+    overflow: hidden;
+  }
+
+  .results {
     padding: 6px;
     display: flex;
     flex-direction: column;
-    border-radius: var(--widget-radius-md, 18px);
-    background: linear-gradient(160deg, rgba(18, 24, 36, 0.94), rgba(10, 14, 22, 0.92));
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 var(--surface-highlight);
-    overflow: hidden;
+    max-height: 448px;
+    overflow-y: auto;
   }
 
   .result-row {
     width: 100%;
-    height: 48px;
+    height: 56px;
+    flex: none;
     padding: 0 12px;
     border: 0;
-    border-radius: 11px;
+    border-radius: var(--widget-radius-sm, 12px);
     background: transparent;
     color: var(--text);
     display: flex;
@@ -372,34 +633,35 @@
     text-align: left;
     cursor: pointer;
     font-family: var(--font, Inter, system-ui, sans-serif);
+    outline: none;
   }
 
   .result-row.selected {
-    background: var(--control);
-    box-shadow: inset 0 0 0 1px var(--surface-border);
+    background: color-mix(in srgb, var(--accent) 16%, var(--control));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 44%, var(--surface-border));
   }
 
   .item-icon {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     flex: none;
     display: grid;
     place-items: center;
-    border-radius: 7px;
+    border-radius: 8px;
     overflow: hidden;
   }
 
   .item-icon img {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     object-fit: contain;
     display: block;
   }
 
   .letter-fallback {
-    width: 30px;
-    height: 30px;
-    border-radius: 7px;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
     display: grid;
     place-items: center;
     font-size: 14px;
@@ -408,14 +670,30 @@
     background: var(--accent);
   }
 
-  .item-name {
+  .item-text {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .item-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 14.5px;
     font-weight: 500;
+    line-height: 1.25;
+  }
+
+  .item-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    color: var(--text-faint);
+    line-height: 1.2;
   }
 
   .match {
@@ -424,13 +702,68 @@
     font-weight: 700;
   }
 
-  .item-kind {
+  .num-badge {
     flex: none;
+    min-width: 22px;
+    text-align: center;
     font-size: 11px;
+    opacity: 0.78;
+  }
+
+  .result-row.selected .num-badge {
+    opacity: 1;
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--surface-border));
+  }
+
+  .empty-state {
+    height: 68px;
+    padding: 0 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+  }
+
+  .empty-title {
+    font-size: 14px;
     font-weight: 600;
+    color: var(--text);
+  }
+
+  .empty-sub {
+    font-size: 12px;
     color: var(--text-faint);
-    padding: 2px 7px;
-    border-radius: 6px;
-    border: 1px solid var(--surface-border);
+  }
+
+  .footer {
+    height: 35px;
+    padding: 0 14px;
+    border-top: 1px solid var(--surface-border);
+    background: color-mix(in srgb, var(--control) 48%, transparent);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--text-faint);
+    white-space: nowrap;
+  }
+
+  .shortcut {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .shortcut kbd {
+    font-size: 10px;
+    padding: 1px 5px;
+  }
+
+  .hint-toast {
+    color: var(--accent);
+    font-weight: 600;
   }
 </style>

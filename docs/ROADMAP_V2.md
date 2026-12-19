@@ -113,7 +113,7 @@ Goal: press a hotkey anywhere, type, hit Enter, done. The existing `search` bar 
   - Frecency: remember launch counts and last-used time (local JSON) and boost frequent apps. Empty query shows recent/pinned items.
   - Done when: results update in under 50 ms and the apps you use most appear first.
   - Commit: `feat(launcher): fuzzy match and frecency`
-- [ ] **L4. Result UI and keyboard model.**
+- [x] **L4. Result UI and keyboard model.**
   - Up/Down to move, Enter to run, Ctrl+Enter to run as admin, Shift+Enter to open the file location, Esc to close, Tab to complete, numbers 1–8 to pick. Same glass look and theme variables as the dock; respects light/dark and the active preset.
   - Done when: everything is usable without the mouse.
   - Commit: `feat(launcher): keyboard-first result list`

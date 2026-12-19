@@ -1137,6 +1137,48 @@ pub fn launcher_run(
 }
 
 #[tauri::command]
+pub fn launcher_open_location(
+    id: String,
+    state: State<'_, LauncherIndexState>,
+) -> Result<bool, String> {
+    let entry = state
+        .data
+        .read()
+        .ok()
+        .and_then(|d| d.by_id.get(&id).and_then(|&idx| d.entries.get(idx)).cloned())
+        .ok_or_else(|| format!("Launcher item not found: {id}"))?;
+
+    if entry.kind == "uwp" {
+        return Ok(false);
+    }
+
+    let path = if !entry.target.is_empty() && Path::new(&entry.target).exists() {
+        entry.target
+    } else if !entry.launch_path.is_empty() && Path::new(&entry.launch_path).exists() {
+        entry.launch_path
+    } else {
+        return Err("App file no longer exists on disk".to_string());
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        let sanitized = path.replace('"', "");
+        std::process::Command::new("explorer.exe")
+            .raw_arg(format!("/select,\"{sanitized}\""))
+            .spawn()
+            .map_err(|e| format!("Could not open Explorer: {e}"))?;
+        Ok(true)
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = path;
+        Err("Open file location is only supported on Windows".to_string())
+    }
+}
+
+#[tauri::command]
 pub fn set_launcher_usage_tracking(state: State<'_, LauncherIndexState>, enabled: bool) {
     state.usage_tracking.store(enabled, Ordering::Release);
 }

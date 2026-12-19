@@ -194,3 +194,18 @@ Replaced simple `contains` filtering in `src-tauri/src/launcher_index.rs` with r
 | Settled idle (6 s after launch) | `15.03 s` | **`0.0000 s`** | **`0.000%`** |
 
 *Note:* All queries run **~0.04–0.07 ms** in Rust (`< 10 ms` target by >130×) and **1.8–2.9 ms** end-to-end IPC (`< 50 ms` target by >17×). An initial sample taken only 1.5 s after startup searches read `0.4687 s` due to launch/warmup overlap; the settled sample above confirms **`0.000%`** idle CPU.
+
+---
+
+## L4 — Keyboard-First Result UI & File Reveal (`LauncherApp.svelte` + `launcher_open_location`)
+
+Upgraded `LauncherApp.svelte` with full keyboard navigation (`Up`/`Down` wrap, `Home`/`End`, `Enter`, `Ctrl+Enter` admin, `Shift+Enter` reveal in Explorer / hint on Store apps, `Tab` complete, two-step `Esc` clear→close, `Alt+1..8` quick launch with row badges), 32 px icons with muted `App · <folder>` / `Store app · <publisher>` subtitle, footer shortcut bar, empty state (`"No apps found"`), theme-aligned glass/light/dark styling, `prefers-reduced-motion` guard around the 120 ms open animation (CSS class toggle without remounting `<input>`), and `combobox` / `listbox` / `option` / `aria-activedescendant` accessibility.
+
+### L4 Measurements (Release Build `dock.exe`)
+
+| Metric | L1 Baseline | L4 After | Target / Notes |
+|---|---:|---:|---|
+| Hotkey-to-visible (first show) | `24.6 ms` | **`18.3 ms`** | `< 100 ms` (improved; no DOM remount) |
+| Hotkey-to-visible (reopen toggle) | `26.9 ms` | **`16.5 ms`** | `< 100 ms` |
+| 6-char typing trace (`"c"`→`"chrome"`) max task | — | **`7.69 ms`** (`RunTask`) | **`0` long tasks `> 50 ms`** (`2,290` timeline events) |
+| Keyboard & ARIA checks | — | **All passed** | Wrap, Home/End, Tab, Shift+Enter Store hint, 2-step Esc, Empty state, `aria-activedescendant` |

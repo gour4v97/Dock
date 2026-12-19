@@ -829,6 +829,7 @@ pub fn run() {
             launcher::get_launcher_hotkey_status,
             launcher_index::launcher_search,
             launcher_index::launcher_run,
+            launcher_index::launcher_open_location,
             launcher_index::set_launcher_usage_tracking,
             launcher_index::clear_launcher_usage,
             launcher_index::get_launcher_index_stats,
