@@ -103,7 +103,7 @@ Goal: press a hotkey anywhere, type, hit Enter, done. The existing `search` bar 
   - One launcher window created hidden at startup, then only `show()` / `hide()` (never rebuilt). Centered at about 25% from the top of the active monitor, no taskbar entry, hides on Esc, on focus loss and after running a result.
   - Done when: hotkey to visible is under 100 ms and the input is focused with no click.
   - Commit: `feat(launcher): global hotkey and instant window`
-- [ ] **L2. App index.**
+- [x] **L2. App index.**
   - Rust scans Start Menu folders (`%ProgramData%\Microsoft\Windows\Start Menu\Programs` and the per-user one) for `.lnk`, plus UWP/Store apps (enumerate `shell:AppsFolder`). Reuse `resolve_shortcut_exe_hints` and `icons.rs`.
   - Keep the index in memory and in a JSON cache file so the launcher works instantly on start; refresh in the background (file watcher with the `notify` crate, or rescan when older than 10 minutes).
   - Done when: typing "chr" lists Chrome with its real icon.

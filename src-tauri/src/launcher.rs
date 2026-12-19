@@ -202,6 +202,7 @@ pub fn show_launcher(app: &tauri::AppHandle) {
     }
 
     let _ = app.emit(LAUNCHER_OPENED_EVENT, ());
+    crate::launcher_index::maybe_rescan_if_stale(app);
 }
 
 pub fn hide_launcher(app: &tauri::AppHandle) {

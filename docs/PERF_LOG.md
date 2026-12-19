@@ -148,3 +148,23 @@ Changes applied:
 | **`none`** | `1.828 s` | `0.094 s` | **`0.953 s`** | **`1.494%`** | `144.0 fps` (`8.4 ms`) | `803.3 MB` |
 
 *Notes:* Short 10 s idle bursts right after launch include WebView2 startup/warmup variance (explaining the higher Run 2 idle totals). Across both runs, `acrylic` had the highest idle WebView2 CPU, confirming **`mica`** as the better default. Total RAM reflects the additional hidden L1 `launcher` renderer until **P3** moves `calendar` and `search` to on-demand creation.
+
+---
+
+## L2 — Installed-Apps Index (`launcher_index.rs` + Disk Icon Cache + `dockicon://`)
+
+Added `src-tauri/src/launcher_index.rs` scanning Start Menu `.lnk` folders recursively (reusing `running::resolve_shortcut_exe_hints` + `icons::save_icon_png_for_path`) and Store/UWP apps via `shell:AppsFolder` (`IShellItemImageFactory` icons), with JSON cache startup load, `notify` v8 event-driven debounced watching (`2 s` quiet, blocking `rx.recv()` idle), `dockicon` custom URI protocol PNG serving (zero base64 over IPC), and `launcher_search` / `launcher_run` wired into `LauncherApp.svelte`.
+
+### L2 Measurements (Release Build `dock.exe`)
+
+| Metric | Value | Target / Notes |
+|---|---:|---|
+| Indexed apps (`launcher-index.json`, `47.3 KB`) | **`155`** (`108` `.lnk` + `47` Store/UWP) | `155 / 155` have icons (`150` unique PNGs cached) |
+| Full scan time — **cold** (extracting all PNGs) | **`6,171 ms`** | Background thread; never blocks UI or hotkey |
+| Full scan time — **warm** (icons already cached) | **`705 ms`** | Background thread; skips existing PNGs |
+| `launcher_search("chr")` avg (50 IPC calls) | **`1.078 ms`** | Target `< 50 ms`; returned `Google Chrome` (`naturalWidth: 64`) |
+| `launcher_search("calc")` avg (20 IPC calls) | **`1.105 ms`** | Returned `Calculator` (Store/UWP, `naturalWidth: 64`) |
+| `launcher_search("")` avg (20 IPC calls) | **`1.190 ms`** | Returned top 8 most recently modified apps |
+| Restart cache load | **`loadedFromCache: true`**, **`155` apps immediately** | Background rescan runs concurrently (`scanning: true`) |
+| Idle CPU after scan finishes (`15.52 s` sample) | `dock.exe`: **`0.0156 s` (`0.008%` machine)** | Reads **0%** in Task Manager |
+| End-to-end launch verification | `Enter` on `"calc"` launched `CalculatorApp` | Verified and closed cleanly |

@@ -1,5 +1,6 @@
 mod icons;
 mod launcher;
+mod launcher_index;
 mod running;
 mod taskbar;
 mod wallpaper;
@@ -752,8 +753,12 @@ pub fn run() {
         }))
         .manage(DockRegion::default())
         .manage(launcher::LauncherState::default())
+        .manage(launcher_index::LauncherIndexState::default())
         .manage(taskbar::TaskbarState::default())
         .manage(taskbar::AppBarState::default())
+        .register_uri_scheme_protocol("dockicon", |ctx, request| {
+            launcher_index::handle_icon_protocol(ctx.app_handle(), request)
+        })
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -822,6 +827,9 @@ pub fn run() {
             launcher::toggle_launcher_window,
             launcher::set_launcher_hotkey,
             launcher::get_launcher_hotkey_status,
+            launcher_index::launcher_search,
+            launcher_index::launcher_run,
+            launcher_index::get_launcher_index_stats,
             quit_app,
             export_settings_backup,
             import_settings_backup
@@ -853,6 +861,7 @@ pub fn run() {
             apply_vibrancy_all(app.handle(), "dark", "mica");
             apply_always_on_top_all(app.handle(), false);
             launcher::init_launcher(app.handle());
+            launcher_index::init_index(app.handle());
             open_settings(app.handle());
 
             #[cfg(target_os = "windows")]
