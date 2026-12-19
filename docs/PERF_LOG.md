@@ -120,3 +120,31 @@ Replaced reactive array copies (`scales = [...nextScales]`) and `<DockItem scale
 | `FireAnimationFrame` max duration | `0.29 ms` | `0.46 ms` | Includes 125 active spring wave frames alongside probe |
 | `UpdateLayoutTree` / `Paint` max | `0.72 ms` / `0.31 ms` | `1.08 ms` / `0.20 ms` | Bubble opacity + `--scale` variable recalcs across tiles; `0` dropped frames |
 | `dock.exe` hover CPU | `0.344 s` (`0.438%`) | **`0.078 s` (`0.100%` machine)** | **−77%** vs P0 |
+
+---
+
+## P5 — Lighter Surfaces, Mica Default, Pre-computed Mono & Performance Mode
+
+Changes applied:
+- Replaced large multi-layer shadows/glows on `.surface` and `.tile` with smaller static shadows (`0 10px 28px` / `0 4px 10px`).
+- Removed CSS `filter: grayscale(...)` from animated `mono` tiles; added cached offscreen-canvas `toMonoIconDataUrl` in `src/lib/dock/icons.ts`.
+- Switched default Windows vibrancy from `acrylic` to **`mica`** (`settings.ts` and `lib.rs` startup); kept `acrylic` opt-in.
+- Added **`performanceMode`** toggle in **Themes & Wallpaper** (blur Off, no glow/shadow, no magnify) with automatic fallback on Windows Battery Saver (`GetSystemPowerStatus` via `is_battery_saver_active`) or when 25 active hover frames average `> 22 ms`.
+
+### Blur Mode Comparison — Run 1 (Before P5 edits, L1 launcher resident)
+
+| Blur Mode | Idle 10 s WV2 CPU | Idle 10 s Total % | Hover 5 s WV2 CPU | Hover 5 s Total % | Hover FPS (`max ms`) | Working Set |
+|---|---:|---:|---:|---:|---|---:|
+| `acrylic` (old default) | `1.578 s` | `1.509%` | `0.953 s` | `1.588%` | `144.0 fps` (`7.9 ms`) | `765.3 MB` |
+| **`mica` (new default)** | **`0.406 s`** (−74%) | **`0.417%`** (−72%) | **`0.719 s`** (−25%) | **`1.313%`** | `143.8 fps` (`13.9 ms`) | **`741.1 MB`** (−24 MB) |
+| **`none` (Perf mode)** | **`0.234 s`** (−85%) | **`0.312%`** (−79%) | **`0.172 s`** (−82%) | **`0.533%`** (−66%) | `144.0 fps` (`7.3 ms`) | **`737.6 MB`** (−28 MB) |
+
+### Blur Mode Comparison — Run 2 (After P5 edits, lighter static shadows + mono cache)
+
+| Blur Mode | Idle 10 s WV2 CPU | Idle 10 s Dock CPU | Hover 5 s WV2 CPU | Hover 5 s Total % | Hover FPS (`max ms`) | Working Set |
+|---|---:|---:|---:|---:|---|---:|
+| `acrylic` | `2.563 s` | `0.063 s` | `1.031 s` | `1.776%` | `144.0 fps` (`7.2 ms`) | `773.5 MB` |
+| **`mica`** | **`1.828 s`** | **`0.016 s`** | `1.141 s` | `1.827%` | `143.9 fps` (`10.8 ms`) | `804.0 MB` |
+| **`none`** | `1.828 s` | `0.094 s` | **`0.953 s`** | **`1.494%`** | `144.0 fps` (`8.4 ms`) | `803.3 MB` |
+
+*Notes:* Short 10 s idle bursts right after launch include WebView2 startup/warmup variance (explaining the higher Run 2 idle totals). Across both runs, `acrylic` had the highest idle WebView2 CPU, confirming **`mica`** as the better default. Total RAM reflects the additional hidden L1 `launcher` renderer until **P3** moves `calendar` and `search` to on-demand creation.

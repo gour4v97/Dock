@@ -29,7 +29,13 @@
     getDockMetrics
   } from '../../lib/config/paths';
 
-  $: applyTheme($settings);
+  let batterySaver = false;
+  let autoPerfFallback = false;
+  let slowFrameCount = 0;
+  let slowFrameSumMs = 0;
+
+  $: effectivePerfMode = Boolean($settings.performanceMode) || batterySaver || autoPerfFallback;
+  $: applyTheme($settings, effectivePerfMode);
 
   let ready = false;
   let lastPositionKey = '';
@@ -97,7 +103,7 @@
 
   $: shortcuts = $settings.dock.shortcuts;
   $: enabled = $settings.dock.enabled;
-  $: magnify = $settings.dock.magnify;
+  $: magnify = $settings.dock.magnify && !effectivePerfMode;
   $: autoHide = $settings.dock.autoHide;
   $: autoHideTaskbar = $settings.dock.autoHideTaskbar;
   $: showOpenApps = $settings.dock.showOpenApps;
@@ -127,7 +133,10 @@
   }
 
   $: if (ready) {
-    void invoke('set_vibrancy', { theme: $settings.theme, blur: $settings.blur });
+    void invoke('set_vibrancy', {
+      theme: $settings.theme,
+      blur: effectivePerfMode ? 'none' : $settings.blur
+    });
   }
 
   $: if (ready) {
@@ -268,7 +277,19 @@
   }
 
   function stepSpring(now: number) {
-    const dt = lastSpringTime ? Math.min(0.032, (now - lastSpringTime) / 1000) : 0.016;
+    const rawDtMs = lastSpringTime ? now - lastSpringTime : 16;
+    const dt = Math.min(0.032, rawDtMs / 1000);
+    if (lastSpringTime && !effectivePerfMode && pointerX !== null) {
+      slowFrameCount += 1;
+      slowFrameSumMs += rawDtMs;
+      if (slowFrameCount >= 25) {
+        if (slowFrameSumMs / slowFrameCount > 22) {
+          autoPerfFallback = true;
+        }
+        slowFrameCount = 0;
+        slowFrameSumMs = 0;
+      }
+    }
     lastSpringTime = now;
 
     let active = false;
@@ -544,6 +565,11 @@
 
   onMount(async () => {
     await initSettings();
+    try {
+      batterySaver = await invoke<boolean>('is_battery_saver_active');
+    } catch {
+      batterySaver = false;
+    }
     void hydrateMissingIcons($settings.dock.shortcuts);
     void resolveMissingLnkHints($settings.dock.shortcuts);
 

@@ -77,9 +77,14 @@
   let ready = false;
   let now = new Date();
 
-  $: applyTheme($settings);
+  let batterySaver = false;
+  $: effectivePerfMode = Boolean($settings.performanceMode) || batterySaver;
+  $: applyTheme($settings, effectivePerfMode);
   $: if (ready) {
-    void invoke('set_vibrancy', { theme: $settings.theme, blur: $settings.blur });
+    void invoke('set_vibrancy', {
+      theme: $settings.theme,
+      blur: effectivePerfMode ? 'none' : $settings.blur
+    });
   }
 
   $: if (ready) {
@@ -545,6 +550,11 @@
         launcherHotkeyError = status.error ?? '';
       } catch (error) {
         console.error('Could not read launcher hotkey status', error);
+      }
+      try {
+        batterySaver = await invoke<boolean>('is_battery_saver_active');
+      } catch {
+        batterySaver = false;
       }
       unlistenDisplays = await listen(DISPLAYS_CHANGED_EVENT, () => {
         void loadDisplays();
@@ -1851,6 +1861,27 @@
                 </button>
               {/each}
             </div>
+          </div>
+
+          <div class="row">
+            <div class="label">
+              <span class="title">Performance mode</span>
+              <span class="sub">
+                {#if batterySaver && !$settings.performanceMode}
+                  Active automatically because Windows Battery Saver is on (blur, glow &amp; magnify paused)
+                {:else}
+                  Disable blur, glow shadows and hover magnification to save CPU/GPU and battery
+                {/if}
+              </span>
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                checked={$settings.performanceMode}
+                on:change={(e) => patchSettings({ performanceMode: e.currentTarget.checked })}
+              />
+              <span class="track"></span>
+            </label>
           </div>
 
           <div class="row column">

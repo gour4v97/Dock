@@ -75,7 +75,7 @@ These are from reading the code. Each is a strong suspect; P0 confirms with numb
   - Only use `transform` and `opacity` for animated properties. Do not animate shadows, filters or layout.
   - Done when: DevTools Performance shows no Svelte component updates during hover, and 60 fps holds.
   - Commit: `perf(dock): imperative spring animation`
-- [ ] **P5. Lighten the visuals.**
+- [x] **P5. Lighten the visuals.**
   - Replace big animated `box-shadow` / glow with a pre-rendered pseudo-element or a smaller static shadow; remove `filter` on animated tiles (pre-compute the mono look when the icon is cached).
   - Add a Settings option "Performance mode" (blur Off, no glow, no magnify) and make it the automatic fallback on battery saver or when a 60 fps measurement fails.
   - Test Acrylic vs Mica vs Off with P0's method; if Acrylic costs frames, make Mica the default and keep Acrylic as an opt-in.

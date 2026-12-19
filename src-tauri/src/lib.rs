@@ -86,7 +86,24 @@ fn apply_vibrancy_all(app: &tauri::AppHandle, theme: &str, blur: &str) {
 
 #[tauri::command]
 fn set_vibrancy(app: tauri::AppHandle, theme: String, blur: Option<String>) {
-    apply_vibrancy_all(&app, &theme, blur.as_deref().unwrap_or("acrylic"));
+    apply_vibrancy_all(&app, &theme, blur.as_deref().unwrap_or("mica"));
+}
+
+#[tauri::command]
+fn is_battery_saver_active() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+        let mut status: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+        if unsafe { GetSystemPowerStatus(&mut status) } != 0 {
+            return status.SystemStatusFlag == 1;
+        }
+        false
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
 }
 
 fn apply_always_on_top_all(app: &tauri::AppHandle, enabled: bool) {
@@ -793,6 +810,7 @@ pub fn run() {
             taskbar::set_taskbar_auto_hide,
             taskbar::set_dock_appbar,
             set_vibrancy,
+            is_battery_saver_active,
             set_widgets_always_on_top,
             set_dock_hit_rect,
             set_dock_hovered,
@@ -831,8 +849,8 @@ pub fn run() {
                 ],
             )?;
 
-            // Acrylic blur on all widget windows, following the theme.
-            apply_vibrancy_all(app.handle(), "dark", "acrylic");
+            // Mica backdrop on widget windows by default (far lighter than Acrylic on Win11).
+            apply_vibrancy_all(app.handle(), "dark", "mica");
             apply_always_on_top_all(app.handle(), false);
             launcher::init_launcher(app.handle());
             open_settings(app.handle());

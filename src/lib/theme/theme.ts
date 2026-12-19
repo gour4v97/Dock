@@ -21,23 +21,31 @@ function readableOn(hex: string): string {
 }
 
 /** Writes every theme token to :root. Call it reactively from each window. */
-export function applyTheme(s: Settings) {
+export function applyTheme(s: Settings, perfModeOverride?: boolean) {
   const dark = s.theme === 'dark';
+  const perf = perfModeOverride ?? Boolean(s.performanceMode);
   const r = document.documentElement.style;
 
   r.setProperty('--accent', s.accent);
   r.setProperty('--on-accent', readableOn(s.accent));
   r.setProperty('--font', FONT_STACKS[s.font] ?? FONT_STACKS.Inter);
-  r.setProperty('--opacity', String(s.opacity));
+  r.setProperty('--opacity', String(perf ? Math.max(s.opacity, 0.94) : s.opacity));
 
   r.setProperty(
     '--surface',
-    dark ? 'linear-gradient(145deg, rgba(20,26,38,0.76), rgba(10,13,20,0.58))'
-         : 'linear-gradient(145deg, rgba(255,255,255,0.84), rgba(236,240,248,0.68))'
+    dark ? 'linear-gradient(145deg, rgba(20,26,38,0.82), rgba(10,13,20,0.68))'
+         : 'linear-gradient(145deg, rgba(255,255,255,0.88), rgba(236,240,248,0.78))'
   );
   r.setProperty('--surface-border', dark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.1)');
   r.setProperty('--surface-highlight', dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.95)');
-  r.setProperty('--shadow', dark ? '0 20px 60px rgba(0,0,0,0.45)' : '0 16px 44px rgba(15,23,42,0.18)');
+  r.setProperty(
+    '--shadow',
+    perf
+      ? 'none'
+      : dark
+        ? '0 10px 28px rgba(0,0,0,0.34)'
+        : '0 8px 22px rgba(15,23,42,0.14)'
+  );
   r.setProperty('--text', dark ? '#eef4ff' : '#111827');
   r.setProperty('--text-muted', dark ? 'rgba(238,244,255,0.72)' : 'rgba(17,24,39,0.64)');
   r.setProperty('--text-faint', dark ? 'rgba(238,244,255,0.4)' : 'rgba(17,24,39,0.38)');
@@ -46,7 +54,8 @@ export function applyTheme(s: Settings) {
   r.setProperty('--field', dark ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.7)');
   r.setProperty('--settings-bg', dark ? '#0a0d14' : '#f4f6fb');
   document.documentElement.dataset.theme = s.theme;
-  document.documentElement.dataset.blur = s.blur ?? 'acrylic';
+  document.documentElement.dataset.blur = perf ? 'none' : (s.blur ?? 'mica');
+  document.documentElement.dataset.performanceMode = perf ? 'true' : 'false';
   document.documentElement.dataset.widgetStyle = s.widgetStyle ?? 'glass';
   document.documentElement.dataset.widgetCorner = s.widgetCorner ?? 'rounded';
   document.documentElement.dataset.iconShape = s.dock.iconShape ?? 'rounded';

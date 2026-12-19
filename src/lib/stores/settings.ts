@@ -46,6 +46,7 @@ export type Settings = {
   alwaysOnTop: boolean;
   opacity: number; // 0.3 - 1.0
   blur: BlurMode;
+  performanceMode: boolean;
   theme: 'dark' | 'light';
   accent: string;
   wallpaperUrl?: string;
@@ -105,7 +106,8 @@ export const DEFAULT_SETTINGS: Settings = {
   locked: false,
   alwaysOnTop: false,
   opacity: 0.85,
-  blur: 'acrylic',
+  blur: 'mica',
+  performanceMode: false,
   theme: 'dark',
   accent: '#6b8bff',
   font: 'Inter',
