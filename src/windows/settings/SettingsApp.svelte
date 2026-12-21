@@ -66,10 +66,10 @@
   type SectionId = 'overview' | 'dock' | 'widgets' | 'appearance' | 'system';
 
   const NAV_ITEMS: { id: SectionId; label: string; subtitle: string }[] = [
-    { id: 'overview', label: 'Overview', subtitle: 'Live stage, desktop widgets & quick controls' },
+    { id: 'overview', label: 'Overview', subtitle: 'Desktop widgets & quick controls' },
     { id: 'dock', label: 'Dock & Apps', subtitle: 'Shortcuts, icon styles, shapes & bar behaviour' },
     { id: 'widgets', label: 'Widgets', subtitle: 'Widget sizes, surface designs, clock, weather & displays' },
-    { id: 'appearance', label: 'Themes & Wallpaper', subtitle: 'Presets, GlassTab surface, accent & anime wallpapers' },
+    { id: 'appearance', label: 'Themes & Wallpaper', subtitle: 'Presets, surface, accent & anime wallpapers' },
     { id: 'system', label: 'System', subtitle: 'Windows startup, layer behaviour, backup & updates' }
   ];
 
@@ -178,7 +178,6 @@
     }
   ];
 
-  // Edit modal state
   let editingId: string | null = null;
   let editLabel = '';
   let editTarget = '';
@@ -191,7 +190,6 @@
   let editIconReplaced = false;
   let editCustomIcon = false;
 
-  // Drag-to-reorder state
   let dragId: string | null = null;
   let dragOverId: string | null = null;
 
@@ -246,7 +244,6 @@
     }
   ];
 
-  // Wallpaper picker & accent sampling state
   let samplingWallpaper = false;
   let wallpaperAccentError = '';
   let applyingWallpaper = false;
@@ -349,13 +346,11 @@
     }
   }
 
-  // Autostart state
   let autostart = false;
   let autostartBusy = false;
   let autostartError = '';
   let taskbarError = '';
 
-  // Launcher hotkey state
   const LAUNCHER_HOTKEY_PRESETS = ['Alt+Space', 'Ctrl+Space', 'Ctrl+Shift+Space', 'Ctrl+Alt+Space'];
   let launcherHotkeyDraft = 'Alt+Space';
   let launcherActiveHotkey: string | null = null;
@@ -441,7 +436,6 @@
     }
   }
 
-  // Backup / restore state
   let backupStatus = '';
   let backupError = false;
 
@@ -488,7 +482,6 @@
     }
   }
 
-  // Updater state
   let appVersion = '';
   let updateChecking = false;
   let updateInstalling = false;
@@ -942,7 +935,7 @@
           <section class="welcome-banner">
             <div>
               <strong>Welcome to Dock</strong>
-              <p>Pick a GlassTab preset and add your favourite apps in under two minutes.</p>
+              <p>Pick a preset and add your favourite apps in under two minutes.</p>
             </div>
             <div class="welcome-actions">
               <button class="primary sm" on:click={() => void invoke('open_onboarding_window')}>
@@ -958,8 +951,8 @@
         <section class="stage-card">
           <div class="stage-head">
             <div>
-              <span class="title">Live Desktop Stage</span>
-              <span class="sub">Interactive preview — click a shortcut tile to launch it, or configure below</span>
+              <span class="title">Preview</span>
+              <span class="sub">Click a shortcut tile to launch it, or configure below</span>
             </div>
             <div class="stage-head-actions">
               <button class="ghost sm" on:click={() => (activeSection = 'widgets')}>
@@ -1062,7 +1055,7 @@
                   </span>
                   <span class="widget-pill">{$settings.dock.enabled ? 'On' : 'Off'}</span>
                 </div>
-                <span class="widget-name">GlassTab Dock</span>
+                <span class="widget-name">Dock</span>
                 <span class="widget-desc">{$settings.dock.shortcuts.length} pinned shortcuts</span>
               </button>
 
