@@ -1,20 +1,6 @@
 # Dock — Roadmap V2: Smooth, Launcher, Real Software
 
-Put this file at `docs/ROADMAP_V2.md`. V1 (`docs/ROADMAP.md`) is finished; this continues it.
-Give your AI agent ONE task at a time.
-
-## Rules for every task (paste at the start of each session)
-
-```
-Project: Dock — Tauri 2 + Svelte 5 + Rust Windows desktop dock/widgets/launcher.
-Read README.md, docs/BUILD_PLAN.md, docs/ROADMAP.md and docs/ROADMAP_V2.md first.
-Work on ONE task only. Do not refactor unrelated code.
-Keep existing settings working: add new keys with defaults, never break a saved settings.json.
-Before finishing: run `pnpm check` and `pnpm build`, and `cargo check` + `cargo test` in src-tauri; fix errors.
-Performance tasks: write the before/after numbers into docs/PERF_LOG.md in the same commit.
-Tick the task's checkbox in docs/ROADMAP_V2.md, commit with the given message, push to GitHub.
-If you run low on context, stop at a clean commit and write what's left under "Handoff notes" at the bottom.
-```
+V1 (`docs/ROADMAP.md`) is finished; this continues it.
 
 ## Targets (the definition of "not laggy" and "feels like software")
 
@@ -58,7 +44,7 @@ These are from reading the code. Each is a strong suspect; P0 confirms with numb
   - Done when: there is no `loop` with `thread::sleep` for the cursor in `lib.rs`, idle CPU of `dock.exe` reads 0%, and these V1 checks still pass: A1 (blur matches rounded bar), A2 (click through the empty area), C5 (auto-hide and reveal), B6 (magnification).
   - Fallback: if `SetWindowRgn` breaks the Acrylic/Mica shape or anti-aliasing on the rounded corners, use a layered window with per-pixel alpha hit-testing, or `WM_NCHITTEST` returning `HTTRANSPARENT` outside the bar rect (handled in a window subclass, still no polling).
   - Commit: `perf(dock): remove cursor polling, use window region`
-- [x] **P2. Event-driven replacements for the rest of the old loop.** The same thread also did these jobs on a timer, so they need a home before the thread is gone (do this in the same PR as P1 if the agent can, otherwise immediately after).
+- [x] **P2. Event-driven replacements for the rest of the old loop.** The same thread also did these jobs on a timer, so they need a home before the thread is gone (do this in the same PR as P1, otherwise immediately after).
   - Foreground tracking (`running::record_external_foreground`): `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` on a small thread with a message loop.
   - Maximised-window check for auto-hide: re-evaluate on foreground change and on `EVENT_OBJECT_LOCATIONCHANGE` / minimize-restore events of the foreground window, instead of every 300 ms.
   - Monitor topology (`DISPLAYS_CHANGED_EVENT`): react to `WM_DISPLAYCHANGE` / Tauri's scale-factor and monitor events instead of a periodic check.
@@ -200,17 +186,7 @@ Goal: not "a few floating windows" but an app a normal person installs, opens, u
 - Cloud sync of settings or clipboard (privacy cost is high).
 - macOS/Linux builds.
 
-## Prompt template for each task
-
-```
-Task <ID> from docs/ROADMAP_V2.md: <paste the task line and its sub-bullets>.
-Files you'll likely touch: <e.g. src-tauri/src/lib.rs, src/windows/dock/DockApp.svelte>.
-Constraints: keep saved settings working; one task only; no unrelated refactors.
-Measure: <for P tasks: the P0 method, before and after, written to docs/PERF_LOG.md>.
-Then tick the checkbox, commit with the given message, push.
-```
-
-## Testing checklist (you do this, not the AI)
+## Testing checklist
 
 - Installed release build (not `tauri dev`): dock visible, tray works, hover is smooth on a bright and a dark wallpaper.
 - Click through the empty area above the dock to a window behind it.
@@ -220,6 +196,3 @@ Then tick the checkbox, commit with the given message, push.
 - Start Dock twice; only one instance runs.
 - Restart Windows: Dock starts once, to tray, with settings intact.
 
-## Handoff notes
-
-(AI: write what's left / what you were in the middle of here before stopping.)
