@@ -2,6 +2,7 @@ mod icons;
 mod launcher;
 mod launcher_index;
 mod running;
+mod system;
 mod taskbar;
 mod wallpaper;
 
@@ -928,6 +929,8 @@ pub fn run() {
             running::get_running_apps,
             running::resolve_shortcut_exe_hints,
             running::toggle_window_focus,
+            system::run_system_command,
+            system::empty_recycle_bin,
             wallpaper::sample_wallpaper_accent,
             wallpaper::set_desktop_wallpaper_from_file,
             wallpaper::set_desktop_wallpaper_from_url,

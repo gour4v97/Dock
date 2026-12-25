@@ -1023,7 +1023,7 @@ pub fn handle_icon_protocol(
 }
 
 #[cfg(target_os = "windows")]
-fn shell_execute(verb: &str, target: &str) -> Result<(), String> {
+pub fn shell_execute(verb: &str, target: &str) -> Result<(), String> {
     use windows::core::HSTRING;
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
