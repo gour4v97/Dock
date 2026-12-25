@@ -166,7 +166,7 @@ pub fn extract_icon_png_bytes(path: &str) -> Result<Vec<u8>, String> {
         }
 
         if hicon.is_null() {
-            return Err(format!("Could not extract icon for: {cleaned}"));
+            return Err(format!("Could not extract icon for \"{cleaned}\""));
         }
 
         let memory_dc = CreateCompatibleDC(null_mut());
@@ -363,7 +363,7 @@ fn fetch_favicon_blocking(domain: String) -> Result<String, String> {
     use std::{io::Read, time::Duration};
 
     if !is_safe_domain(&domain) {
-        return Err(format!("Refusing to fetch favicon for: {domain}"));
+        return Err(format!("Refusing to fetch favicon for \"{domain}\""));
     }
 
     let agent: ureq::Agent = ureq::Agent::config_builder()

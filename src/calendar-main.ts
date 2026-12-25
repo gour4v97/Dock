@@ -1,4 +1,5 @@
 import { mount } from 'svelte';
+import './lib/system/log';
 import './theme.css';
 import CalendarApp from './windows/calendar/CalendarApp.svelte';
 

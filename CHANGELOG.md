@@ -11,3 +11,4 @@ First version.
 - Clock with weather, calendar and search widgets.
 - Launcher on Alt+Space: apps, open windows, maths, web searches and system commands.
 - Six theme presets, and an accent colour taken from your wallpaper.
+- An error log and a diagnostics report under About, for reporting problems.

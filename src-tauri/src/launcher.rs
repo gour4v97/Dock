@@ -2,6 +2,7 @@ use std::str::FromStr;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::diagnostics;
 use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
@@ -170,6 +171,13 @@ pub fn ensure_launcher_window(app: &tauri::AppHandle) -> Option<WebviewWindow> {
     .shadow(false)
     .visible(false)
     .build()
+    .map_err(|error| {
+        diagnostics::log(
+            diagnostics::Level::Error,
+            "app",
+            &format!("Could not create the launcher window: {error}"),
+        );
+    })
     .ok()?;
 
     position_launcher_on_active_monitor(app, &window);

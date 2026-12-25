@@ -1,4 +1,5 @@
 import { mount } from 'svelte';
+import './lib/system/log';
 import './theme.css';
 import DockApp from './windows/dock/DockApp.svelte';
 

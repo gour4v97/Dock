@@ -135,7 +135,7 @@ export async function getCurrentWeather(
     typeof place.latitude !== 'number' ||
     typeof place.longitude !== 'number'
   ) {
-    throw new Error(`No weather location found for ${cleanCity}`);
+    throw new Error(`No weather location found for "${cleanCity}"`);
   }
 
   const forecastUrl =

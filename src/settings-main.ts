@@ -1,4 +1,5 @@
 import { mount } from 'svelte';
+import './lib/system/log';
 import './theme.css';
 import SettingsApp from './windows/control/SettingsApp.svelte';
 

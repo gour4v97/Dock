@@ -35,3 +35,5 @@ pnpm tauri dev
 To build the NSIS installer locally: `pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'`. Publishing a signed release: [docs/RELEASING.md](docs/RELEASING.md).
 
 Settings live in `$APPCONFIG/dock/settings.json` and can be exported or restored from **Settings → Backup & restore**. Before upgrading or repairing the file Dock Studio keeps the original next to it as `settings.bak`; to go back to it, rename it to end in `.json` and restore it from there.
+
+Errors are logged in `$APPCONFIG/logs`, without file paths, links or names. **Settings → About** opens that folder and copies a short report to paste into an issue.

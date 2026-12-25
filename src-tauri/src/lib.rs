@@ -1,3 +1,4 @@
+mod diagnostics;
 mod icons;
 mod launcher;
 mod launcher_index;
@@ -808,7 +809,11 @@ fn create_settings_window(app: &tauri::AppHandle) {
         // A second click can get here before the first one's window exists.
         Err(error) => {
             if !show_settings_if_created(app) {
-                eprintln!("Could not create the settings window: {error}");
+                diagnostics::log(
+                    diagnostics::Level::Error,
+                    "app",
+                    &format!("Could not create the settings window: {error}"),
+                );
             }
         }
     }
@@ -834,7 +839,7 @@ fn open_onboarding(app: &tauri::AppHandle) {
     // On its own thread for the same reason as in `open_settings`.
     let app = app.clone();
     std::thread::spawn(move || {
-        let _ = WebviewWindowBuilder::new(
+        let created = WebviewWindowBuilder::new(
             &app,
             "onboarding",
             WebviewUrl::App("onboarding.html".into()),
@@ -844,6 +849,13 @@ fn open_onboarding(app: &tauri::AppHandle) {
         .resizable(false)
         .center()
         .build();
+        if let Err(error) = created {
+            diagnostics::log(
+                diagnostics::Level::Error,
+                "app",
+                &format!("Could not create the setup window: {error}"),
+            );
+        }
     });
 }
 
@@ -992,6 +1004,9 @@ pub fn run() {
             launcher_index::set_launcher_usage_tracking,
             launcher_index::clear_launcher_usage,
             launcher_index::get_launcher_index_stats,
+            diagnostics::log_problem,
+            diagnostics::open_logs_folder,
+            diagnostics::get_diagnostics,
             quit_app,
             export_settings_backup,
             import_settings_backup
@@ -1084,11 +1099,14 @@ pub fn run() {
         return;
     }
 
+    diagnostics::init(app.handle());
+
     // Before `run`, which creates the dock window.
     app.manage(startup::open_settings_at_start(&app));
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
             taskbar::release(app_handle);
+            diagnostics::log(diagnostics::Level::Info, "app", "Stopped");
         }
     });
 }
