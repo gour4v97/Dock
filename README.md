@@ -16,7 +16,7 @@ Open work: [docs/ROADMAP_V2.md](docs/ROADMAP_V2.md). Performance measurements: [
 
 - **Floating dock** — frosted-glass bar with real Windows icons extracted from `.exe`/`.lnk` files, cached favicons for web links, four icon shapes and eight icon styles, spring-wave magnification, drag-to-reorder, running-app dots, and auto-hide when a window is maximised.
 - **Widgets** — clock with live Open-Meteo weather, monthly calendar, and a floating search bar, each toggleable from Settings.
-- **Launcher** — global-hotkey window over an installed-apps index, fuzzy matching ranked by frecency, keyboard-first.
+- **Launcher** — global-hotkey window over an installed-apps index, fuzzy matching ranked by frecency, keyboard-first. It also does maths (`= 2*(3+4)`), web searches (`g`, `yt`, `gh`, `w`, editable in Settings), system commands (lock, sleep, restart, shut down, empty Recycle Bin), dock actions (`add chrome`, `remove youtube`, theme presets) and switching to open windows.
 - **Themes** — six presets (Night Street, Neon, Studio, Mint Terminal, Daylight, Paper) plus an accent sampled from your wallpaper.
 - **Windows integration** — multi-monitor and mixed-DPI aware, launch on login, optional taskbar auto-hide, experimental AppBar mode.
 - **Setup** — first-run onboarding wizard, JSON backup/restore, NSIS installer with auto-updater.

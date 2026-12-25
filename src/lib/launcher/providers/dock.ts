@@ -63,7 +63,7 @@ function removeResults(name: string): ActionItem[] {
       id: `dock:remove:${s.id}`,
       kind: 'action',
       name: `Remove ${s.label} from dock`,
-      subtitle: 'Dock · Unpin',
+      subtitle: `Dock · Unpin ${s.target}`,
       glyph: '−',
       iconKey: null,
       matchIndices: [],
