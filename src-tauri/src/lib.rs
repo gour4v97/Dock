@@ -892,8 +892,14 @@ fn toggle_dock(app: &tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            open_settings(app);
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if startup::is_quit_request(&args) {
+                // Before returning: the installer goes on once the second copy has exited.
+                taskbar::release(app);
+                app.exit(0);
+            } else {
+                open_settings(app);
+            }
         }))
         .manage(DockRegion::default())
         .manage(WidgetAppearanceState::default())
@@ -1072,6 +1078,11 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while building dock");
+
+    // Asked to quit, and no running copy took the request: there is nothing to do.
+    if startup::is_quit_request(&std::env::args().collect::<Vec<_>>()) {
+        return;
+    }
 
     // Before `run`, which creates the dock window.
     app.manage(startup::open_settings_at_start(&app));

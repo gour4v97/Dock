@@ -29,7 +29,6 @@ No release is published yet — until the first installer lands on the [GitHub R
 
 ```powershell
 pnpm install
-pnpm tauri icon src-tauri/icons/icon.svg   # generates the app icons once
 pnpm tauri dev
 ```
 

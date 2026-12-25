@@ -8,6 +8,11 @@ use tauri::{Emitter, Manager};
 /// Asks the settings page to explain that Dock keeps running, then to hide itself.
 const EXPLAIN_TRAY_EVENT: &str = "dock://explain-tray";
 
+/// `dock.exe --quit` closes the running copy cleanly. See installer-hooks.nsh.
+pub fn is_quit_request(args: &[String]) -> bool {
+    args.iter().skip(1).any(|arg| arg == "--quit")
+}
+
 /// Decided before any window exists, because the dock page creates settings.json
 /// on the first run.
 pub struct OpenSettingsAtStart(pub bool);
@@ -99,7 +104,7 @@ pub fn on_settings_close(window: &tauri::Window) {
 
 #[cfg(test)]
 mod tests {
-    use super::{should_open, CloseAction, CloseBehaviour};
+    use super::{is_quit_request, should_open, CloseAction, CloseBehaviour};
     use std::io;
 
     #[test]
@@ -115,6 +120,14 @@ mod tests {
         for damaged in ["", "{\"startInTray\":", "[]"] {
             assert!(should_open(Ok(damaged.into())), "{damaged:?}");
         }
+    }
+
+    #[test]
+    fn only_the_quit_switch_quits() {
+        let args = |list: &[&str]| list.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+        assert!(is_quit_request(&args(&["dock.exe", "--quit"])));
+        assert!(!is_quit_request(&args(&["dock.exe"])));
+        assert!(!is_quit_request(&args(&["--quit"])));
     }
 
     #[test]

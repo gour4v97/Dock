@@ -45,9 +45,6 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Generate Tauri app icons
-        run: pnpm tauri icon src-tauri/icons/icon.svg
-
       - name: Run frontend build
         run: pnpm build
 
