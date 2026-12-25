@@ -114,6 +114,9 @@ const GROUPS = {
 const TOP_LEVEL: Checks<Omit<Settings, keyof typeof GROUPS>> = {
   schemaVersion: finite,
   onboardingCompleted: bool,
+  startInTray: bool,
+  closeToTray: bool,
+  trayHintShown: bool,
   locked: bool,
   alwaysOnTop: bool,
   opacity: (v) => typeof v === 'number' && v >= 0.3 && v <= 1,

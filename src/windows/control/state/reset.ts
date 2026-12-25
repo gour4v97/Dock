@@ -61,9 +61,13 @@ const PAGE_RESETS: Partial<Record<SectionId, { message: string; run: () => void 
   },
   system: {
     message:
-      'Launcher hotkey, web searches, usage tracking and window layering go back to their defaults. Launch on login stays as it is.',
+      'Launcher hotkey, web searches, usage tracking, tray options and window layering go back to their defaults. Launch on login stays as it is.',
     run: () => {
-      patchSettings({ alwaysOnTop: D.alwaysOnTop });
+      patchSettings({
+        alwaysOnTop: D.alwaysOnTop,
+        startInTray: D.startInTray,
+        closeToTray: D.closeToTray
+      });
       resetLauncher();
     }
   }

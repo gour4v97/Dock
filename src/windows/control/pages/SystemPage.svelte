@@ -38,6 +38,26 @@
   </SettingRow>
 
   <SettingRow
+    title="Start in the tray"
+    sub="Keep this window closed when Dock starts. The dock and widgets still appear"
+  >
+    <Toggle
+      checked={$settings.startInTray}
+      onChange={(startInTray) => patchSettings({ startInTray })}
+    />
+  </SettingRow>
+
+  <SettingRow
+    title="Close button hides to tray"
+    sub="When this is off, closing this window quits Dock"
+  >
+    <Toggle
+      checked={$settings.closeToTray}
+      onChange={(closeToTray) => patchSettings({ closeToTray })}
+    />
+  </SettingRow>
+
+  <SettingRow
     title="Float above other apps"
     sub="Keep off so the dock and widgets stay on the desktop behind open software"
   >

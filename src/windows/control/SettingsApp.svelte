@@ -4,7 +4,7 @@
   import { getVersion } from '@tauri-apps/api/app';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
-  import { DISPLAYS_CHANGED_EVENT } from '../../lib/config/paths';
+  import { DISPLAYS_CHANGED_EVENT, EXPLAIN_TRAY_EVENT } from '../../lib/config/paths';
   import {
     initSettings,
     patchSettings,
@@ -31,7 +31,7 @@
   import { editingShortcut } from './state/dock';
   import { loadLauncherHotkey } from './state/launcher';
   import { canResetPage, resetPage } from './state/reset';
-  import { loadAutostart } from './state/startup';
+  import { explainTrayAndHide, loadAutostart } from './state/startup';
   import { availableUpdate } from './state/updates';
 
   const PAGES: Record<SectionId, Component> = {
@@ -57,13 +57,22 @@
     void invoke('set_widgets_always_on_top', { enabled: $settings.alwaysOnTop });
   }
 
+  $: closeToTray = $settings.closeToTray;
+  $: explainTray = !$settings.trayHintShown;
+  $: if (ready) {
+    void invoke('set_close_behaviour', { toTray: closeToTray, explain: explainTray });
+  }
+
   $: currentNav = NAV_ITEMS.find((n) => n.id === $activeSection) ?? NAV_ITEMS[0];
 
   onMount(() => {
     let unlistenDisplays: (() => void) | undefined;
+    let unlistenExplain: (() => void) | undefined;
 
     (async () => {
       await initSettings();
+      // Before `ready`, which lets the backend send it.
+      unlistenExplain = await listen(EXPLAIN_TRAY_EVENT, () => void explainTrayAndHide());
       ready = true;
       await loadDisplays();
       try {
@@ -86,6 +95,7 @@
     return () => {
       void get(availableUpdate)?.close();
       unlistenDisplays?.();
+      unlistenExplain?.();
     };
   });
 </script>

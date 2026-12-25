@@ -2,6 +2,7 @@ mod icons;
 mod launcher;
 mod launcher_index;
 mod running;
+mod startup;
 mod system;
 mod taskbar;
 mod wallpaper;
@@ -772,24 +773,44 @@ fn start_dock_event_watcher(app: tauri::AppHandle) {
     });
 }
 
+fn show_settings_if_created(app: &tauri::AppHandle) -> bool {
+    let Some(window) = app.get_webview_window("settings") else {
+        return false;
+    };
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+    true
+}
+
 fn open_settings(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("settings") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+    if show_settings_if_created(app) {
         return;
     }
+    // Callers are commands and tray or window events, where building a window
+    // deadlocks on Windows, so build it on a thread of its own.
+    let app = app.clone();
+    std::thread::spawn(move || create_settings_window(&app));
+}
 
-    if let Ok(window) =
-        WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-            .title("Dock")
-            .inner_size(980.0, 680.0)
-            .min_inner_size(820.0, 560.0)
-            .resizable(true)
-            .center()
-            .build()
+fn create_settings_window(app: &tauri::AppHandle) {
+    match WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+        .title("Dock")
+        .inner_size(980.0, 680.0)
+        .min_inner_size(820.0, 560.0)
+        .resizable(true)
+        .center()
+        .build()
     {
-        let _ = window.set_focus();
+        Ok(window) => {
+            let _ = window.set_focus();
+        }
+        // A second click can get here before the first one's window exists.
+        Err(error) => {
+            if !show_settings_if_created(app) {
+                eprintln!("Could not create the settings window: {error}");
+            }
+        }
     }
 }
 
@@ -810,16 +831,20 @@ fn open_onboarding(app: &tauri::AppHandle) {
         return;
     }
 
-    let _ = WebviewWindowBuilder::new(
-        app,
-        "onboarding",
-        WebviewUrl::App("onboarding.html".into()),
-    )
-    .title("Welcome to Dock")
-    .inner_size(560.0, 600.0)
-    .resizable(false)
-    .center()
-    .build();
+    // On its own thread for the same reason as in `open_settings`.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let _ = WebviewWindowBuilder::new(
+            &app,
+            "onboarding",
+            WebviewUrl::App("onboarding.html".into()),
+        )
+        .title("Welcome to Dock")
+        .inner_size(560.0, 600.0)
+        .resizable(false)
+        .center()
+        .build();
+    });
 }
 
 #[tauri::command]
@@ -866,12 +891,13 @@ fn toggle_dock(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             open_settings(app);
         }))
         .manage(DockRegion::default())
         .manage(WidgetAppearanceState::default())
+        .manage(startup::CloseBehaviourState::default())
         .manage(launcher::LauncherState::default())
         .manage(launcher_index::LauncherIndexState::default())
         .manage(taskbar::TaskbarState::default())
@@ -889,7 +915,7 @@ pub fn run() {
             if window.label() == "settings" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
-                    let _ = window.hide();
+                    startup::on_settings_close(window);
                 }
             } else if window.label() == launcher::LAUNCHER_LABEL {
                 launcher::handle_launcher_window_event(window, event);
@@ -946,6 +972,7 @@ pub fn run() {
             set_dock_hovered,
             set_dock_auto_hide,
             open_settings_window,
+            startup::set_close_behaviour,
             open_onboarding_window,
             launcher::show_launcher_window,
             launcher::hide_launcher_window,
@@ -988,16 +1015,24 @@ pub fn run() {
             apply_always_on_top_all(app.handle(), false);
             launcher::init_launcher(app.handle());
             launcher_index::init_index(app.handle());
-            open_settings(app.handle());
+            if app.state::<startup::OpenSettingsAtStart>().0 {
+                open_settings(app.handle());
+            }
 
             #[cfg(target_os = "windows")]
             start_dock_event_watcher(app.handle().clone());
 
             running::start_running_apps_watcher(app.handle().clone());
 
-            TrayIconBuilder::new()
+            let mut tray = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("dock")
+                // Left click opens settings instead, below.
+                .show_menu_on_left_click(false)
+                .tooltip("Dock");
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "settings" => open_settings(app),
                     "launcher" => launcher::show_launcher(app),
@@ -1035,13 +1070,16 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building dock")
-        .run(|app_handle, event| {
-            if let tauri::RunEvent::Exit = event {
-                taskbar::remove_appbar_if_registered(app_handle);
-                taskbar::restore_taskbar_if_modified(app_handle);
-            }
-        });
+        .expect("error while building dock");
+
+    // Before `run`, which creates the dock window.
+    app.manage(startup::open_settings_at_start(&app));
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            taskbar::remove_appbar_if_registered(app_handle);
+            taskbar::restore_taskbar_if_modified(app_handle);
+        }
+    });
 }
 
 #[cfg(test)]

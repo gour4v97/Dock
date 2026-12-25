@@ -1,5 +1,8 @@
 import { writable } from 'svelte/store';
 import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { message } from '@tauri-apps/plugin-dialog';
+import { patchSettings } from '../../../lib/stores/settings';
 import { messageOr } from './app';
 
 export const autostart = writable(false);
@@ -31,4 +34,18 @@ export async function toggleAutostart(next: boolean) {
   } finally {
     autostartBusy.set(false);
   }
+}
+
+/** The first time the window is closed to the tray, say where Dock went. */
+export async function explainTrayAndHide() {
+  try {
+    await message(
+      'Your dock and widgets stay on, and Dock keeps running in the system tray. Click its icon to open this window again, or right-click it to quit.\n\nYou can change what the close button does under System.',
+      { title: 'Dock is still running', kind: 'info', okLabel: 'Got it' }
+    );
+  } catch (error) {
+    console.error('Could not show the tray note', error);
+  }
+  patchSettings({ trayHintShown: true });
+  await getCurrentWindow().hide();
 }

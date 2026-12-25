@@ -44,6 +44,9 @@ export type Shortcut = {
 export type Settings = {
   schemaVersion: number;
   onboardingCompleted: boolean;
+  startInTray: boolean; // read by the backend at startup
+  closeToTray: boolean;
+  trayHintShown: boolean; // the one-time note about closing to the tray
   locked: boolean;
   alwaysOnTop: boolean;
   opacity: number; // 0.3 - 1.0
@@ -108,6 +111,9 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   schemaVersion: SCHEMA_VERSION,
   onboardingCompleted: false,
+  startInTray: true,
+  closeToTray: true,
+  trayHintShown: false,
   locked: false,
   alwaysOnTop: false,
   opacity: 0.85,
