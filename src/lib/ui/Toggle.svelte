@@ -30,9 +30,9 @@
   .track {
     position: absolute;
     inset: 0;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.16);
-    transition: background 0.18s;
+    border-radius: var(--radius-full);
+    background: var(--track);
+    transition: background var(--motion-base);
   }
   .track::after {
     content: '';
@@ -43,12 +43,31 @@
     height: 22px;
     border-radius: 50%;
     background: #fff;
-    transition: transform 0.18s;
+    transition: transform var(--motion-base);
+  }
+  input:focus-visible + .track {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
   }
   input:checked + .track {
     background: var(--accent);
   }
   input:checked + .track::after {
     transform: translateX(18px);
+  }
+
+  @media (forced-colors: active) {
+    .track {
+      border: 1px solid CanvasText;
+      box-sizing: border-box;
+    }
+    .track::after {
+      top: 2px;
+      left: 2px;
+      background: CanvasText;
+    }
+    input:checked + .track::after {
+      background: HighlightText;
+    }
   }
 </style>

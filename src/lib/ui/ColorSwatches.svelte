@@ -32,8 +32,8 @@
 <style>
   .swatches {
     display: flex;
-    gap: 10px;
-    margin-top: 14px;
+    gap: var(--space-md);
+    margin-top: var(--space-lg);
   }
   .swatches.flush {
     margin-top: 0;
@@ -48,5 +48,11 @@
   .swatch.active {
     border-color: var(--text);
     box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
+  }
+
+  @media (forced-colors: active) {
+    .swatch {
+      forced-color-adjust: none;
+    }
   }
 </style>

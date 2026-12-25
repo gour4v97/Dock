@@ -17,14 +17,14 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 7px;
-    padding: 12px 6px;
-    border-radius: 12px;
+    gap: var(--space-sm);
+    padding: var(--space-lg) var(--space-xs);
+    border-radius: var(--radius-lg);
     border: 1.5px solid var(--surface-border);
     background: var(--field);
     color: var(--text);
     cursor: pointer;
-    transition: border-color 0.14s, background 0.14s;
+    transition: border-color var(--motion-fast), background var(--motion-fast);
   }
   .option-card:hover {
     background: var(--control-hover);
@@ -34,7 +34,7 @@
     background: color-mix(in srgb, var(--accent) 14%, var(--field));
   }
   .option-label {
-    font-size: 11.5px;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     color: var(--text-muted);
   }
@@ -42,7 +42,7 @@
     color: var(--text);
   }
   .option-sub {
-    font-size: 10.5px;
+    font-size: var(--font-size-xs);
     color: var(--text-faint);
   }
 </style>

@@ -101,15 +101,15 @@
   .editor {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 14px 0;
+    gap: var(--space-sm);
+    padding: var(--space-lg) 0;
   }
 
   .head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--space-lg);
   }
 
   .title,
@@ -118,24 +118,24 @@
   }
 
   .title {
-    font-size: 13.5px;
+    font-size: var(--font-size-lg);
     font-weight: 600;
   }
 
   .sub {
-    margin-top: 2px;
-    font-size: 12px;
+    margin-top: var(--space-3xs);
+    font-size: var(--font-size-sm);
     color: var(--text-faint);
   }
 
   .entry {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 6px 10px;
+    gap: var(--space-md);
+    padding: var(--space-xs) var(--space-md);
     border: 1px solid var(--surface-border);
-    border-radius: 10px;
-    font-size: 13px;
+    border-radius: var(--radius-md);
+    font-size: var(--font-size-md);
   }
 
   .entry.editing {
@@ -144,11 +144,11 @@
 
   kbd {
     min-width: 28px;
-    padding: 2px 6px;
-    border-radius: 6px;
+    padding: var(--space-3xs) var(--space-xs);
+    border-radius: var(--radius-xs);
     background: var(--control);
     font-family: inherit;
-    font-size: 12px;
+    font-size: var(--font-size-sm);
     text-align: center;
   }
 
@@ -164,24 +164,24 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text-faint);
-    font-size: 12px;
+    font-size: var(--font-size-sm);
   }
 
   .form {
     display: flex;
-    gap: 8px;
+    gap: var(--space-sm);
   }
 
   input {
     flex: 1;
     min-width: 0;
-    padding: 8px 10px;
+    padding: var(--space-sm) var(--space-md);
     border: 1px solid var(--surface-border);
-    border-radius: 10px;
+    border-radius: var(--radius-md);
     background: var(--control);
     color: var(--text);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--font-size-md);
   }
 
   .short {
@@ -194,13 +194,13 @@
 
   .btn {
     flex: none;
-    padding: 6px 10px;
+    padding: var(--space-xs) var(--space-md);
     border: 1px solid var(--surface-border);
-    border-radius: 9px;
+    border-radius: var(--radius-sm);
     background: var(--control);
     color: var(--text);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--font-size-sm);
     cursor: pointer;
   }
 
@@ -212,10 +212,11 @@
     border-color: transparent;
     background: var(--accent);
     color: var(--on-accent);
+    forced-color-adjust: none;
   }
 
   .problem {
-    font-size: 12px;
-    color: #ff8a7d;
+    font-size: var(--font-size-sm);
+    color: var(--danger);
   }
 </style>

@@ -236,7 +236,7 @@
     opacity: 0;
     transform: scale(0.6);
     pointer-events: none;
-    transition: opacity 0.16s ease, transform 0.16s ease;
+    transition: opacity var(--motion-fast) ease, transform var(--motion-fast) ease;
   }
   :global([data-performance-mode='true']) .dot {
     box-shadow: none;
@@ -245,5 +245,11 @@
   .dot.running {
     opacity: 1;
     transform: scale(1);
+  }
+
+  @media (forced-colors: active) {
+    .tile {
+      forced-color-adjust: none;
+    }
   }
 </style>

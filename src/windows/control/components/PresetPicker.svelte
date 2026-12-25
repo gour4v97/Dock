@@ -19,13 +19,13 @@
 </div>
 
 <style>
-  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-md); margin-top: var(--space-lg); }
   .preset {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    padding: 14px 12px 12px;
-    border-radius: 14px;
+    padding: var(--space-lg) var(--space-lg) var(--space-lg);
+    border-radius: var(--radius-lg);
     border: 2px solid transparent;
     background: var(--p-bg);
     color: var(--p-fg);
@@ -33,7 +33,13 @@
     cursor: pointer;
   }
   .preset.active { border-color: var(--p-accent); }
-  .preset-clock { display: block; font-size: 22px; font-weight: 800; letter-spacing: -0.05em; color: var(--p-accent); }
-  .preset-name { display: block; margin-top: 6px; font-size: 12px; font-weight: 600; opacity: 0.9; }
-  .preset-meta { display: block; margin-top: 2px; font-size: 10.5px; opacity: 0.55; }
+  .preset-clock { display: block; font-size: var(--font-size-2xl); font-weight: 800; letter-spacing: -0.05em; color: var(--p-accent); }
+  .preset-name { display: block; margin-top: var(--space-xs); font-size: var(--font-size-sm); font-weight: 600; opacity: 0.9; }
+  .preset-meta { display: block; margin-top: var(--space-3xs); font-size: var(--font-size-xs); opacity: 0.55; }
+
+  @media (forced-colors: active) {
+    .preset {
+      forced-color-adjust: none;
+    }
+  }
 </style>

@@ -136,9 +136,9 @@
   .dock-preview-tray {
     display: flex;
     justify-content: center;
-    padding: 18px 14px;
-    margin-top: 12px;
-    border-radius: 14px;
+    padding: var(--space-xl) var(--space-lg);
+    margin-top: var(--space-lg);
+    border-radius: var(--radius-lg);
     background:
       radial-gradient(520px 140px at 50% 100%, color-mix(in srgb, var(--accent) 20%, transparent), transparent),
       var(--field);

@@ -123,39 +123,39 @@
   }
   .title {
     display: block;
-    font-size: 14.5px;
+    font-size: var(--font-size-lg);
     font-weight: 600;
   }
   .sub {
     display: block;
-    margin-top: 3px;
+    margin-top: var(--space-2xs);
     color: var(--text-faint);
-    font-size: 12.5px;
+    font-size: var(--font-size-md);
   }
   .stage-card {
     max-width: 860px;
     background: var(--control);
     border: 1px solid var(--surface-border);
-    border-radius: 18px;
-    padding: 16px 18px 18px;
-    margin-bottom: 16px;
+    border-radius: var(--radius-xl);
+    padding: var(--space-xl) var(--space-xl) var(--space-xl);
+    margin-bottom: var(--space-xl);
   }
   .stage-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 14px;
+    gap: var(--space-lg);
+    margin-bottom: var(--space-lg);
   }
   .stage-head-actions {
     display: flex;
-    gap: 8px;
+    gap: var(--space-sm);
     flex: none;
   }
   .stage-canvas {
     position: relative;
     min-height: 268px;
-    border-radius: 16px;
+    border-radius: var(--radius-xl);
     border: 1px solid var(--surface-border);
     background:
       radial-gradient(600px 260px at 22% 18%, color-mix(in srgb, var(--accent) 42%, transparent), transparent),
@@ -167,8 +167,8 @@
     flex-direction: column;
     justify-content: space-between;
     align-items: center;
-    gap: 14px;
-    padding: 18px 16px 14px;
+    gap: var(--space-lg);
+    padding: var(--space-xl) var(--space-xl) var(--space-lg);
     box-sizing: border-box;
   }
   .stage-scrim {
@@ -181,17 +181,17 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-md);
     color: var(--text);
     text-align: center;
   }
   .stage-clock {
-    padding: 10px 20px;
+    padding: var(--space-md) var(--space-2xl);
     border-radius: var(--widget-radius-lg, 24px);
     backdrop-filter: blur(12px);
   }
   .stage-date {
-    font-size: 11px;
+    font-size: var(--font-size-xs);
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -205,21 +205,21 @@
     text-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
   }
   .stage-weather {
-    margin-top: 4px;
-    font-size: 11.5px;
+    margin-top: var(--space-2xs);
+    font-size: var(--font-size-sm);
     opacity: 0.82;
   }
   .stage-search {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-sm);
     width: 250px;
-    padding: 7px 12px;
+    padding: var(--space-sm) var(--space-lg);
     border-radius: var(--widget-radius-md, 999px);
     color: var(--text-muted);
-    font-size: 12px;
+    font-size: var(--font-size-sm);
     backdrop-filter: blur(12px);
-    transition: width 0.16s ease, border-radius 0.16s ease;
+    transition: width var(--motion-fast) ease, border-radius var(--motion-fast) ease;
   }
   .stage-search svg {
     width: 14px;
@@ -236,11 +236,11 @@
   .stage-util {
     width: 34px;
     height: 34px;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     border: 1px solid var(--surface-border);
     background: var(--control);
     color: var(--text);
-    font-size: 18px;
+    font-size: var(--font-size-xl);
     line-height: 1;
     cursor: pointer;
     flex: none;
@@ -249,10 +249,10 @@
     background: var(--control-hover);
   }
   .stage-dock-off {
-    padding: 8px 14px;
-    border-radius: 999px;
+    padding: var(--space-sm) var(--space-lg);
+    border-radius: var(--radius-full);
     background: rgba(15, 23, 42, 0.68);
     color: rgba(248, 250, 252, 0.78);
-    font-size: 12px;
+    font-size: var(--font-size-sm);
   }
 </style>

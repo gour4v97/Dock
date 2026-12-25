@@ -25,8 +25,8 @@
     z-index: 1;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 12px;
+    gap: var(--space-md);
+    padding: var(--space-sm) var(--space-lg);
     border-radius: var(--widget-radius-lg, 22px);
     box-shadow: 0 14px 30px rgba(0, 0, 0, 0.36);
     backdrop-filter: blur(18px);

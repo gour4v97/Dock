@@ -227,17 +227,17 @@
 <style>
   .sub {
     display: block;
-    margin-top: 3px;
+    margin-top: var(--space-2xs);
     color: var(--text-faint);
-    font-size: 12.5px;
+    font-size: var(--font-size-md);
   }
   .chip-img {
     width: 28px;
     height: 28px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     object-fit: contain;
     background: rgba(255, 255, 255, 0.08);
-    padding: 5px;
+    padding: var(--space-xs);
     box-sizing: border-box;
   }
   .modal-overlay {
@@ -246,44 +246,44 @@
     z-index: 50;
     display: grid;
     place-items: center;
-    padding: 20px;
+    padding: var(--space-2xl);
     background: rgba(0, 0, 0, 0.6);
   }
   .modal {
     width: min(440px, 100%);
     box-sizing: border-box;
-    padding: 22px;
-    border-radius: 18px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: var(--space-2xl);
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--surface-border);
     background: var(--settings-bg);
     color: var(--text);
   }
-  .modal h2 { margin: 0 0 16px; font-size: 18px; font-weight: 800; }
+  .modal h2 { margin: 0 0 var(--space-xl); font-size: var(--font-size-xl); font-weight: 800; }
   .modal .field {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin-bottom: 14px;
-    font-size: 13px;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-lg);
+    font-size: var(--font-size-md);
     font-weight: 600;
   }
   .modal .field > span { color: var(--text-faint); }
   .modal .field input {
-    padding: 10px 12px;
-    border-radius: 10px;
+    padding: var(--space-md) var(--space-lg);
+    border-radius: var(--radius-md);
     border: 1px solid var(--surface-border);
     background: var(--field);
     color: var(--text);
     font: inherit;
   }
-  .kind-switch { display: flex; gap: 6px; }
+  .kind-switch { display: flex; gap: var(--space-xs); }
   .kind-switch button {
     flex: 1;
-    padding: 8px 0;
-    border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: var(--space-sm) 0;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--surface-border);
     background: transparent;
-    color: rgba(234, 241, 255, 0.7);
+    color: var(--text-muted);
     font: inherit;
     cursor: pointer;
   }
@@ -291,8 +291,9 @@
     background: var(--accent);
     border-color: var(--accent);
     color: var(--on-accent);
+    forced-color-adjust: none;
     font-weight: 600;
   }
-  .icon-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .modal-actions { display: flex; gap: 10px; margin-top: 18px; }
+  .icon-row { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; }
+  .modal-actions { display: flex; gap: var(--space-md); margin-top: var(--space-xl); }
 </style>

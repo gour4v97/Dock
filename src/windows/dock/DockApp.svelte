@@ -21,6 +21,7 @@
     extractAppIcon,
     extractDominantColor
   } from '../../lib/dock/icons';
+  import { reducedMotion } from '../../lib/system/motion';
   import { syncWidgetWindow } from '../../lib/system/widgetWindow';
   import { applyTheme } from '../../lib/theme/theme';
   import {
@@ -106,7 +107,7 @@
 
   $: shortcuts = $settings.dock.shortcuts;
   $: enabled = $settings.dock.enabled;
-  $: magnify = $settings.dock.magnify && !effectivePerfMode;
+  $: magnify = $settings.dock.magnify && !effectivePerfMode && !$reducedMotion;
   $: autoHide = $settings.dock.autoHide;
   $: autoHideTaskbar = $settings.dock.autoHideTaskbar;
   $: showOpenApps = $settings.dock.showOpenApps;
@@ -788,7 +789,7 @@
     position: relative;
     width: 100vw;
     height: 100vh;
-    padding-bottom: 6px;
+    padding-bottom: var(--space-xs);
     box-sizing: border-box;
     display: grid;
     place-items: end center;
@@ -818,7 +819,7 @@
     border-radius: var(--widget-radius-lg, 24px);
     background: linear-gradient(160deg, rgba(22, 28, 42, 0.88), rgba(10, 14, 22, 0.78));
     box-shadow: 0 3px 12px rgba(0, 0, 0, 0.38), inset 0 1px 0 var(--surface-highlight);
-    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, border-radius 0.18s ease;
+    transition: transform var(--motion-slow) var(--ease-out), opacity var(--motion-base) ease, border-radius var(--motion-base) ease;
   }
 
   :global([data-widget-style='matte']) .bar {
@@ -860,9 +861,9 @@
 
   .empty-label {
     align-self: center;
-    padding: 0 8px;
+    padding: 0 var(--space-sm);
     color: var(--text-muted);
-    font-size: 13px;
+    font-size: var(--font-size-md);
     font-weight: 500;
     white-space: nowrap;
   }
@@ -909,7 +910,7 @@
     cursor: pointer;
     display: grid;
     place-items: center;
-    transition: background 0.14s, color 0.14s, transform 0.14s, border-color 0.14s;
+    transition: background var(--motion-fast), color var(--motion-fast), transform var(--motion-fast), border-color var(--motion-fast);
   }
 
   .util-btn:hover {
@@ -928,7 +929,7 @@
     stroke-linejoin: round;
   }
 
-  .slot { border-radius: var(--icon-radius, 16px); transition: opacity 0.12s, box-shadow 0.12s; }
+  .slot { border-radius: var(--icon-radius, 16px); transition: opacity var(--motion-fast); }
   .slot.dragging { opacity: 0.35; }
-  .slot.over { box-shadow: 0 0 0 2px var(--accent); }
+  .slot.over { outline: 2px solid var(--accent); }
 </style>

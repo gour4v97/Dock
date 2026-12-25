@@ -50,26 +50,26 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 16px 18px;
-    margin-bottom: 16px;
-    border-radius: 16px;
+    gap: var(--space-xl);
+    padding: var(--space-xl) var(--space-xl);
+    margin-bottom: var(--space-xl);
+    border-radius: var(--radius-xl);
     border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--surface-border));
     background: color-mix(in srgb, var(--accent) 14%, var(--control));
   }
   .welcome-banner strong {
     display: block;
-    font-size: 14.5px;
+    font-size: var(--font-size-lg);
     font-weight: 700;
   }
   .welcome-banner p {
-    margin: 3px 0 0;
-    font-size: 12.5px;
+    margin: var(--space-2xs) 0 0;
+    font-size: var(--font-size-md);
     color: var(--text-muted);
   }
   .welcome-actions {
     display: flex;
-    gap: 8px;
+    gap: var(--space-sm);
     flex: none;
   }
 </style>

@@ -67,7 +67,7 @@
     border-radius: calc(var(--icon-radius, 16px) * 0.54);
     display: grid;
     place-items: center;
-    font-size: 12px;
+    font-size: var(--font-size-sm);
     font-weight: 800;
     color: #fff;
   }
@@ -123,5 +123,12 @@
   [data-preview-style='classic'] {
     background: var(--accent);
     color: var(--on-accent);
+    forced-color-adjust: none;
+  }
+
+  @media (forced-colors: active) {
+    .option-preview {
+      forced-color-adjust: none;
+    }
   }
 </style>

@@ -243,35 +243,30 @@
   .size-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-    margin-top: 16px;
-    padding-top: 14px;
+    gap: var(--space-lg);
+    margin-top: var(--space-xl);
+    padding-top: var(--space-lg);
     border-top: 1px solid var(--surface-border);
   }
   .size-box {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-sm);
   }
   .size-label {
-    font-size: 12px;
+    font-size: var(--font-size-sm);
     font-weight: 700;
     color: var(--text-muted);
   }
   .text-input {
     width: 100%;
     box-sizing: border-box;
-    margin-top: 14px;
-    padding: 11px 12px;
-    border-radius: 12px;
+    margin-top: var(--space-lg);
+    padding: var(--space-lg) var(--space-lg);
+    border-radius: var(--radius-lg);
     border: 1px solid var(--surface-border);
     background: var(--field);
     color: var(--text);
     font: inherit;
-    outline: none;
-  }
-  .text-input:focus {
-    border-color: #6b8bff;
-    box-shadow: 0 0 0 3px rgba(107, 139, 255, 0.16);
   }
 </style>

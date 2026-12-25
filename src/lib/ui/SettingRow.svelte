@@ -31,8 +31,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 20px;
-    padding: 16px 0;
+    gap: var(--space-2xl);
+    padding: var(--space-xl) 0;
     border-bottom: 1px solid var(--surface-border);
   }
   .row:last-child {
@@ -48,25 +48,25 @@
 
   .title {
     display: block;
-    font-size: 14.5px;
+    font-size: var(--font-size-lg);
     font-weight: 600;
   }
   .sub {
     display: block;
-    margin-top: 3px;
+    margin-top: var(--space-2xs);
     color: var(--text-faint);
-    font-size: 12.5px;
+    font-size: var(--font-size-md);
   }
   .sub.error {
-    color: #ff8a7d;
+    color: var(--danger);
   }
 
   .badge {
     display: inline-block;
-    margin-left: 6px;
-    padding: 2px 7px;
-    border-radius: 999px;
-    font-size: 10px;
+    margin-left: var(--space-xs);
+    padding: var(--space-3xs) var(--space-sm);
+    border-radius: var(--radius-full);
+    font-size: var(--font-size-2xs);
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;

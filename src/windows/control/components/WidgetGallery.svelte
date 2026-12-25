@@ -57,8 +57,8 @@
   .widget-gallery {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-    margin-top: 14px;
+    gap: var(--space-md);
+    margin-top: var(--space-lg);
   }
   .widget-gallery.auto-fit {
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -67,14 +67,14 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    padding: 13px;
-    border-radius: 14px;
+    padding: var(--space-lg);
+    border-radius: var(--radius-lg);
     border: 1.5px solid var(--surface-border);
     background: var(--field);
     color: var(--text);
     text-align: left;
     cursor: pointer;
-    transition: border-color 0.14s, background 0.14s, opacity 0.14s;
+    transition: border-color var(--motion-fast), background var(--motion-fast), opacity var(--motion-fast);
   }
   .widget-card:hover { background: var(--control-hover); }
   .widget-card.active {
@@ -87,12 +87,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 10px;
+    margin-bottom: var(--space-md);
   }
   .widget-icon {
     width: 28px;
     height: 28px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     background: var(--control);
     display: grid;
     place-items: center;
@@ -103,19 +103,20 @@
     color: var(--accent);
   }
   .widget-pill {
-    font-size: 10.5px;
+    font-size: var(--font-size-xs);
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    padding: 3px 8px;
-    border-radius: 999px;
+    padding: var(--space-2xs) var(--space-sm);
+    border-radius: var(--radius-full);
     background: var(--control);
     color: var(--text-faint);
   }
   .widget-card.active .widget-pill {
     background: var(--accent);
     color: var(--on-accent);
+    forced-color-adjust: none;
   }
-  .widget-name { font-size: 13.5px; font-weight: 700; }
-  .widget-desc { margin-top: 2px; font-size: 11.5px; color: var(--text-faint); }
+  .widget-name { font-size: var(--font-size-lg); font-weight: 700; }
+  .widget-desc { margin-top: var(--space-3xs); font-size: var(--font-size-sm); color: var(--text-faint); }
 </style>

@@ -5,7 +5,7 @@
   .button-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: var(--space-md);
     width: 100%;
   }
   .button-row :global(button) {

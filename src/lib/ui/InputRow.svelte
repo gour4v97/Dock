@@ -4,14 +4,14 @@
 <style>
   .input-row {
     display: flex;
-    gap: 8px;
-    margin-bottom: 10px;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
   }
   .input-row :global(input) {
     flex: 1;
     min-width: 0;
-    padding: 10px 12px;
-    border-radius: 10px;
+    padding: var(--space-md) var(--space-lg);
+    border-radius: var(--radius-md);
     border: 1px solid var(--surface-border);
     background: var(--field);
     color: var(--text);

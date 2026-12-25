@@ -113,7 +113,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
-    margin-top: 12px;
+    gap: var(--space-xs);
+    margin-top: var(--space-lg);
   }
 </style>

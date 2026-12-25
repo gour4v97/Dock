@@ -18,20 +18,20 @@
   .seg-group {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    margin-top: 14px;
+    gap: var(--space-sm);
+    margin-top: var(--space-lg);
   }
   .seg-btn {
-    padding: 9px 10px;
-    border-radius: 10px;
+    padding: var(--space-md) var(--space-md);
+    border-radius: var(--radius-md);
     border: 1.5px solid var(--surface-border);
     background: var(--field);
     color: var(--text-muted);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--font-size-md);
     font-weight: 600;
     cursor: pointer;
-    transition: background 0.14s, border-color 0.14s, color 0.14s;
+    transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
   }
   .seg-btn:hover {
     background: var(--control-hover);
@@ -41,14 +41,15 @@
     background: var(--accent);
     border-color: var(--accent);
     color: var(--on-accent);
+    forced-color-adjust: none;
   }
 
   .compact {
     margin-top: 0;
-    gap: 6px;
+    gap: var(--space-xs);
   }
   .compact .seg-btn {
-    padding: 7px 6px;
-    font-size: 11.5px;
+    padding: var(--space-sm) var(--space-xs);
+    font-size: var(--font-size-sm);
   }
 </style>

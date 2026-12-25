@@ -5,6 +5,6 @@
   .two-col {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 20px;
+    gap: 0 var(--space-2xl);
   }
 </style>

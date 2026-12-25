@@ -85,7 +85,7 @@
     min-height: 20px;
     margin-bottom: 14px;
     color: var(--text-muted);
-    font-size: 13px;
+    font-size: var(--font-size-md);
     font-weight: 600;
     white-space: nowrap;
   }

@@ -230,10 +230,16 @@
     box-sizing: border-box;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 7px 8px 7px 13px;
+    gap: var(--space-sm);
+    padding: 7px var(--space-sm) 7px 13px;
     border-radius: var(--widget-radius-md, 19px);
     cursor: grab;
+  }
+
+  .search-card:has(input:focus-visible) {
+    outline: var(--focus-ring);
+    /* Inside the card, where the text colour always contrasts; the wallpaper may not. */
+    outline-offset: -2px;
   }
 
   .search-card:active {
@@ -258,7 +264,7 @@
   input {
     min-width: 0;
     flex: 1;
-    padding: 0 4px;
+    padding: 0 var(--space-2xs);
     border: 0;
     outline: 0;
     background: transparent;
@@ -287,10 +293,11 @@
     place-items: center;
     border-radius: var(--widget-radius-sm, 13px);
     color: var(--on-accent);
+    forced-color-adjust: none;
     background: var(--accent);
     transition:
-      transform 0.14s ease,
-      filter 0.14s ease;
+      transform var(--motion-fast) ease,
+      filter var(--motion-fast) ease;
   }
 
   .search-button:hover {
@@ -312,7 +319,7 @@
     height: 28px;
     display: grid;
     place-items: center;
-    border-radius: 9px;
+    border-radius: var(--radius-sm);
     color: var(--text-faint);
     background: transparent;
   }

@@ -15,19 +15,20 @@
 
 <style>
   .primary {
-    padding: 0 14px;
-    border-radius: 10px;
+    padding: 0 var(--space-lg);
+    border-radius: var(--radius-md);
     border: 0;
     background: var(--accent);
     color: var(--on-accent);
+    forced-color-adjust: none;
     font-weight: 600;
     cursor: pointer;
   }
 
   .ghost {
     width: 100%;
-    padding: 12px;
-    border-radius: 12px;
+    padding: var(--space-lg);
+    border-radius: var(--radius-lg);
     border: 1px solid var(--surface-border);
     background: transparent;
     color: var(--text-muted);
@@ -42,36 +43,36 @@
   .sm,
   .md {
     width: auto;
-    font-size: 12.5px;
+    font-size: var(--font-size-md);
   }
   .xs {
-    padding: 8px 10px;
+    padding: var(--space-sm) var(--space-md);
   }
   .sm {
-    padding: 8px 12px;
+    padding: var(--space-sm) var(--space-lg);
   }
   .primary.sm {
-    padding: 9px 14px;
+    padding: var(--space-md) var(--space-lg);
   }
   .md {
     flex: none;
-    padding: 9px 14px;
+    padding: var(--space-md) var(--space-lg);
     white-space: nowrap;
   }
   .dialog {
     width: auto;
-    padding: 10px 14px;
+    padding: var(--space-md) var(--space-lg);
   }
   .grow {
     flex: 1;
   }
   .primary.grow {
-    padding: 12px;
+    padding: var(--space-lg);
   }
 
   .danger:hover {
-    background: rgba(255, 82, 82, 0.14);
-    border-color: rgba(255, 82, 82, 0.35);
-    color: #ff8a7d;
+    background: var(--danger-surface);
+    border-color: var(--danger-border);
+    color: var(--danger);
   }
 </style>

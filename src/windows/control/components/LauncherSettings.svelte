@@ -83,6 +83,6 @@
 
 <style>
   .error-note {
-    color: #ff8a7d;
+    color: var(--danger);
   }
 </style>

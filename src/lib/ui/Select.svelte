@@ -13,17 +13,12 @@
 <style>
   .select {
     width: 100%;
-    margin-top: 14px;
-    padding: 11px 12px;
-    border-radius: 12px;
+    margin-top: var(--space-lg);
+    padding: var(--space-lg) var(--space-lg);
+    border-radius: var(--radius-lg);
     border: 1px solid var(--surface-border);
     background: var(--field);
     color: var(--text);
     font: inherit;
-    outline: none;
-  }
-  .select:focus {
-    border-color: #6b8bff;
-    box-shadow: 0 0 0 3px rgba(107, 139, 255, 0.18);
   }
 </style>

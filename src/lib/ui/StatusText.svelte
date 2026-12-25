@@ -10,11 +10,11 @@
 <style>
   .sub {
     display: block;
-    margin-top: 3px;
+    margin-top: var(--space-2xs);
     color: var(--text-faint);
-    font-size: 12.5px;
+    font-size: var(--font-size-md);
   }
   .error {
-    color: #ff8a7d;
+    color: var(--danger);
   }
 </style>

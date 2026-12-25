@@ -75,7 +75,7 @@
   .sidebar {
     display: flex;
     flex-direction: column;
-    padding: 20px 14px 16px;
+    padding: var(--space-2xl) var(--space-lg) var(--space-xl);
     border-right: 1px solid var(--surface-border);
     background: color-mix(in srgb, var(--control) 72%, transparent);
     box-sizing: border-box;
@@ -83,19 +83,19 @@
   .brand {
     display: flex;
     align-items: center;
-    gap: 11px;
-    padding: 4px 8px 18px;
+    gap: var(--space-lg);
+    padding: var(--space-2xs) var(--space-sm) var(--space-xl);
   }
   .brand-mark {
     width: 34px;
     height: 34px;
-    border-radius: 10px;
+    border-radius: var(--radius-md);
     background: linear-gradient(145deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #0f172a));
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    gap: 3px;
-    padding-bottom: 7px;
+    gap: var(--space-2xs);
+    padding-bottom: var(--space-sm);
     box-sizing: border-box;
     box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 36%, transparent);
     flex: none;
@@ -116,36 +116,36 @@
     min-width: 0;
   }
   .brand-text strong {
-    font-size: 15px;
+    font-size: var(--font-size-lg);
     font-weight: 800;
     letter-spacing: -0.02em;
   }
   .brand-text span {
-    font-size: 11px;
+    font-size: var(--font-size-xs);
     color: var(--text-faint);
   }
   .nav {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-2xs);
     flex: 1;
   }
   .nav-item {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-md);
     width: 100%;
-    padding: 10px 12px;
+    padding: var(--space-md) var(--space-lg);
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     background: transparent;
     color: var(--text-muted);
     font: inherit;
-    font-size: 13.5px;
+    font-size: var(--font-size-lg);
     font-weight: 600;
     text-align: left;
     cursor: pointer;
-    transition: background 0.14s, color 0.14s;
+    transition: background var(--motion-fast), color var(--motion-fast);
   }
   .nav-item:hover {
     background: var(--control-hover);
@@ -179,38 +179,38 @@
   .sidebar-footer {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-top: 14px;
+    gap: var(--space-sm);
+    padding-top: var(--space-lg);
     border-top: 1px solid var(--surface-border);
   }
   .layer-status {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
-    font-size: 11.5px;
+    gap: var(--space-sm);
+    padding: var(--space-xs) var(--space-md);
+    font-size: var(--font-size-sm);
     color: var(--text-faint);
   }
   .status-dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: #4fd1c5;
-    box-shadow: 0 0 8px #4fd1c5;
+    background: var(--success);
+    box-shadow: 0 0 8px var(--success);
     flex: none;
   }
   .status-dot.floating {
-    background: #ffd166;
-    box-shadow: 0 0 8px #ffd166;
+    background: var(--warning);
+    box-shadow: 0 0 8px var(--warning);
   }
   .sidebar-btn {
-    padding: 9px 12px;
-    border-radius: 10px;
+    padding: var(--space-md) var(--space-lg);
+    border-radius: var(--radius-md);
     border: 1px solid var(--surface-border);
     background: transparent;
     color: var(--text-muted);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--font-size-md);
     font-weight: 600;
     text-align: left;
     cursor: pointer;
@@ -220,8 +220,22 @@
     color: var(--text);
   }
   .sidebar-btn.danger:hover {
-    background: rgba(255, 82, 82, 0.14);
-    border-color: rgba(255, 82, 82, 0.35);
-    color: #ff8a7d;
+    background: var(--danger-surface);
+    border-color: var(--danger-border);
+    color: var(--danger);
+  }
+
+  @media (forced-colors: active) {
+    .nav-item.active {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+    .nav-item.active .nav-icon {
+      color: inherit;
+    }
+    .brand-mark {
+      forced-color-adjust: none;
+    }
   }
 </style>

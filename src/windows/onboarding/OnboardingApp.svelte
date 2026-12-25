@@ -246,11 +246,11 @@
   .onboarding-root {
     min-height: 100vh;
     box-sizing: border-box;
-    padding: 26px 28px 24px;
+    padding: var(--space-3xl) var(--space-3xl) var(--space-2xl);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 18px;
+    gap: var(--space-xl);
     color: var(--text);
     background: radial-gradient(
         900px 360px at 20% 0%,
@@ -262,14 +262,14 @@
 
   .steps {
     display: flex;
-    gap: 8px;
-    margin-bottom: 12px;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-lg);
   }
 
   .step-pill {
-    padding: 4px 10px;
-    border-radius: 999px;
-    font-size: 11px;
+    padding: var(--space-2xs) var(--space-md);
+    border-radius: var(--radius-full);
+    font-size: var(--font-size-xs);
     font-weight: 700;
     background: var(--control);
     color: var(--text-faint);
@@ -280,18 +280,19 @@
     background: var(--accent);
     border-color: var(--accent);
     color: var(--on-accent);
+    forced-color-adjust: none;
   }
 
   h1 {
     margin: 0;
-    font-size: 22px;
+    font-size: var(--font-size-2xl);
     font-weight: 800;
   }
 
   p {
-    margin: 6px 0 0;
+    margin: var(--space-xs) 0 0;
     color: var(--text-muted);
-    font-size: 13px;
+    font-size: var(--font-size-md);
     line-height: 1.45;
   }
 
@@ -299,48 +300,48 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-xl);
   }
 
   .presets {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
+    gap: var(--space-md);
   }
 
   .preset {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    padding: 12px 11px;
-    border-radius: 14px;
+    padding: var(--space-lg) var(--space-lg);
+    border-radius: var(--radius-lg);
     border: 2px solid var(--surface-border);
     background: var(--p-bg);
     color: var(--p-fg);
     text-align: left;
     cursor: pointer;
-    transition: border-color 0.14s, transform 0.14s;
+    transition: border-color var(--motion-fast), transform var(--motion-fast);
   }
 
   .preset:hover { transform: translateY(-1px); }
   .preset.active { border-color: var(--p-accent); }
 
   .preset-clock {
-    font-size: 22px;
+    font-size: var(--font-size-2xl);
     font-weight: 800;
     letter-spacing: -0.05em;
     color: var(--p-accent);
   }
 
   .preset-name {
-    margin-top: 6px;
-    font-size: 12px;
+    margin-top: var(--space-xs);
+    font-size: var(--font-size-sm);
     font-weight: 700;
   }
 
   .preset-meta {
-    margin-top: 2px;
-    font-size: 10px;
+    margin-top: var(--space-3xs);
+    font-size: var(--font-size-2xs);
     opacity: 0.6;
   }
 
@@ -348,32 +349,32 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 12px 14px;
-    border-radius: 14px;
+    gap: var(--space-lg);
+    padding: var(--space-lg) var(--space-lg);
+    border-radius: var(--radius-lg);
     background: var(--control);
     border: 1px solid var(--surface-border);
   }
 
   .strip-label {
-    font-size: 12.5px;
+    font-size: var(--font-size-md);
     font-weight: 700;
     color: var(--text-muted);
   }
 
   .widget-chips {
     display: flex;
-    gap: 6px;
+    gap: var(--space-xs);
     flex-wrap: wrap;
   }
 
   .chip-btn {
-    padding: 6px 11px;
-    border-radius: 999px;
+    padding: var(--space-xs) var(--space-lg);
+    border-radius: var(--radius-full);
     border: 1px solid var(--surface-border);
     background: var(--field);
     color: var(--text-muted);
-    font-size: 12px;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     cursor: pointer;
   }
@@ -382,20 +383,21 @@
     background: var(--accent);
     border-color: var(--accent);
     color: var(--on-accent);
+    forced-color-adjust: none;
   }
 
   .curated-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 9px;
+    gap: var(--space-md);
   }
 
   .app-toggle {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
-    border-radius: 12px;
+    gap: var(--space-md);
+    padding: var(--space-md) var(--space-lg);
+    border-radius: var(--radius-lg);
     border: 1.5px solid var(--surface-border);
     background: var(--control);
     color: var(--text);
@@ -411,23 +413,23 @@
   .dot-badge {
     width: 26px;
     height: 26px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     display: grid;
     place-items: center;
     color: #fff;
-    font-size: 12px;
+    font-size: var(--font-size-sm);
     font-weight: 800;
     flex: none;
   }
 
   .app-name {
     flex: 1;
-    font-size: 13px;
+    font-size: var(--font-size-md);
     font-weight: 600;
   }
 
   .app-state {
-    font-size: 11px;
+    font-size: var(--font-size-xs);
     font-weight: 700;
     color: var(--text-faint);
   }
@@ -439,7 +441,7 @@
   .local-row {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-lg);
   }
 
   .local-row .ghost {
@@ -447,7 +449,7 @@
   }
 
   .count-note {
-    font-size: 12px;
+    font-size: var(--font-size-sm);
     color: var(--text-muted);
     white-space: nowrap;
   }
@@ -455,12 +457,12 @@
   .autostart-row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 11px 14px;
-    border-radius: 12px;
+    gap: var(--space-md);
+    padding: var(--space-lg) var(--space-lg);
+    border-radius: var(--radius-lg);
     background: var(--control);
     border: 1px solid var(--surface-border);
-    font-size: 12.5px;
+    font-size: var(--font-size-md);
     color: var(--text-muted);
     cursor: pointer;
   }
@@ -473,14 +475,14 @@
 
   .actions {
     display: flex;
-    gap: 10px;
+    gap: var(--space-md);
   }
 
   .actions button {
     flex: 1;
-    padding: 12px 16px;
-    border-radius: 12px;
-    font-size: 13.5px;
+    padding: var(--space-lg) var(--space-xl);
+    border-radius: var(--radius-lg);
+    font-size: var(--font-size-lg);
     font-weight: 700;
     cursor: pointer;
   }
@@ -489,8 +491,8 @@
     border: 1px solid var(--surface-border);
     background: transparent;
     color: var(--text-muted);
-    padding: 10px 14px;
-    border-radius: 12px;
+    padding: var(--space-md) var(--space-lg);
+    border-radius: var(--radius-lg);
     font-weight: 600;
     cursor: pointer;
   }
@@ -503,5 +505,13 @@
     border: 0;
     background: var(--accent);
     color: var(--on-accent);
+    forced-color-adjust: none;
+  }
+
+  @media (forced-colors: active) {
+    .preset,
+    .dot-badge {
+      forced-color-adjust: none;
+    }
   }
 </style>

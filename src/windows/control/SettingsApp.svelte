@@ -151,13 +151,13 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: #4fd1c5;
-    box-shadow: 0 0 8px #4fd1c5;
+    background: var(--success);
+    box-shadow: 0 0 8px var(--success);
     flex: none;
   }
   .status-dot.floating {
-    background: #ffd166;
-    box-shadow: 0 0 8px #ffd166;
+    background: var(--warning);
+    box-shadow: 0 0 8px var(--warning);
   }
   .workspace {
     display: flex;
@@ -170,26 +170,26 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 22px 28px 16px;
+    gap: var(--space-xl);
+    padding: var(--space-2xl) var(--space-3xl) var(--space-xl);
     border-bottom: 1px solid var(--surface-border);
     flex: none;
   }
   .workspace-header h1 {
     margin: 0;
-    font-size: 21px;
+    font-size: var(--font-size-2xl);
     font-weight: 800;
     letter-spacing: -0.02em;
   }
   .workspace-header p {
-    margin: 4px 0 0;
+    margin: var(--space-2xs) 0 0;
     color: var(--text-faint);
-    font-size: 13px;
+    font-size: var(--font-size-md);
   }
   .header-actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-sm);
     flex: none;
   }
 
@@ -197,29 +197,29 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: var(--space-xl);
     max-width: 860px;
     box-sizing: border-box;
-    padding: 12px 18px;
-    margin-bottom: 16px;
-    border-radius: 16px;
+    padding: var(--space-lg) var(--space-xl);
+    margin-bottom: var(--space-xl);
+    border-radius: var(--radius-xl);
     border: 1px solid rgba(255, 209, 102, 0.45);
-    background: color-mix(in srgb, #ffd166 12%, var(--control));
-    font-size: 12.5px;
+    background: color-mix(in srgb, var(--warning) 12%, var(--control));
+    font-size: var(--font-size-md);
     overflow-wrap: anywhere;
   }
 
   .layer-pill {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    border-radius: 999px;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
+    border-radius: var(--radius-full);
     border: 1px solid var(--surface-border);
     background: var(--control);
     color: var(--text-muted);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
@@ -235,6 +235,6 @@
   .workspace-body {
     flex: 1;
     overflow-y: auto;
-    padding: 22px 28px 32px;
+    padding: var(--space-2xl) var(--space-3xl) var(--space-3xl);
   }
 </style>

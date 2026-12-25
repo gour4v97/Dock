@@ -64,19 +64,19 @@
   .wallpaper-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-    margin-top: 14px;
+    gap: var(--space-md);
+    margin-top: var(--space-lg);
   }
   .wp-card {
     position: relative;
     padding: 0;
     height: 92px;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     border: 2px solid var(--surface-border);
     background: var(--wp-fallback, var(--field));
     overflow: hidden;
     cursor: pointer;
-    transition: border-color 0.14s, transform 0.14s;
+    transition: border-color var(--motion-fast), transform var(--motion-fast);
   }
   .wp-card:hover { transform: translateY(-1px); border-color: var(--text-muted); }
   .wp-card.active { border-color: var(--accent); }
@@ -90,32 +90,32 @@
   .wp-overlay {
     position: absolute;
     inset: auto 0 0 0;
-    padding: 16px 8px 6px;
+    padding: var(--space-xl) var(--space-sm) var(--space-xs);
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    gap: 4px;
+    gap: var(--space-2xs);
     background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
     color: #fff;
   }
   .wp-name {
-    font-size: 11px;
+    font-size: var(--font-size-xs);
     font-weight: 700;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .wp-res {
-    font-size: 9.5px;
+    font-size: var(--font-size-2xs);
     opacity: 0.8;
     flex: none;
   }
   .wp-match-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 12px 0 10px;
-    font-size: 12.5px;
+    gap: var(--space-sm);
+    margin: var(--space-lg) 0 var(--space-md);
+    font-size: var(--font-size-md);
     color: var(--text-muted);
     cursor: pointer;
   }

@@ -55,10 +55,10 @@
   .widget-design-preview {
     width: 64px;
     height: 36px;
-    border-radius: 10px;
+    border-radius: var(--radius-md);
     display: grid;
     place-items: center;
-    font-size: 12px;
+    font-size: var(--font-size-sm);
     font-weight: 800;
     color: var(--accent);
     border: 1px solid var(--surface-border);
@@ -82,7 +82,13 @@
     border: 1.5px solid var(--accent);
     background: color-mix(in srgb, var(--accent) 16%, transparent);
   }
-  [data-preview-corner='rounded'] { border-radius: 10px; }
-  [data-preview-corner='pill'] { border-radius: 999px; }
+  [data-preview-corner='rounded'] { border-radius: var(--radius-md); }
+  [data-preview-corner='pill'] { border-radius: var(--radius-full); }
   [data-preview-corner='sharp'] { border-radius: 3px; }
+
+  @media (forced-colors: active) {
+    .widget-design-preview {
+      forced-color-adjust: none;
+    }
+  }
 </style>

@@ -77,51 +77,51 @@
 <style>
   .shortcut-list {
     list-style: none;
-    margin: 14px 0 12px;
+    margin: var(--space-lg) 0 var(--space-lg);
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-sm);
   }
   .shortcut-list li {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
-    border-radius: 12px;
+    gap: var(--space-md);
+    padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius-lg);
     background: var(--control);
   }
   .chip {
     width: 28px;
     height: 28px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     display: grid;
     place-items: center;
     color: #fff;
     font-weight: 800;
-    font-size: 13px;
+    font-size: var(--font-size-md);
   }
   .chip-img {
     width: 28px;
     height: 28px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     object-fit: contain;
     background: rgba(255, 255, 255, 0.08);
-    padding: 5px;
+    padding: var(--space-xs);
     box-sizing: border-box;
   }
-  .name { flex: 1; font-size: 14px; }
+  .name { flex: 1; font-size: var(--font-size-lg); }
   .kind {
-    font-size: 11px;
+    font-size: var(--font-size-xs);
     text-transform: uppercase;
     letter-spacing: 0.08em;
     color: var(--text-faint);
   }
-  .actions { display: flex; gap: 6px; }
+  .actions { display: flex; gap: var(--space-xs); }
   .actions button {
     width: 28px;
     height: 28px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--surface-border);
     background: transparent;
     color: var(--text);
@@ -130,7 +130,7 @@
   .actions .danger:hover { background: rgba(255, 82, 82, 0.2); }
   .grip {
     color: var(--text-faint);
-    font-size: 13px;
+    font-size: var(--font-size-md);
     letter-spacing: 1px;
     cursor: grab;
     user-select: none;
@@ -139,5 +139,12 @@
   .shortcut-list li.drag-over {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
+  }
+
+  @media (forced-colors: active) {
+    .chip,
+    .chip-img {
+      forced-color-adjust: none;
+    }
   }
 </style>

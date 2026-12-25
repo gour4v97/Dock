@@ -7,7 +7,7 @@
 <style>
   .option-grid {
     display: grid;
-    gap: 10px;
-    margin-top: 14px;
+    gap: var(--space-md);
+    margin-top: var(--space-lg);
   }
 </style>

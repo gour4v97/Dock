@@ -18,7 +18,7 @@
 <style>
   input {
     width: 100%;
-    margin-top: 14px;
+    margin-top: var(--space-lg);
     accent-color: var(--accent);
   }
 </style>
