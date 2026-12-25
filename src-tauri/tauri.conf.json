@@ -13,7 +13,7 @@
         "resizable": false,
         "shadow": false,
         "skipTaskbar": true,
-        "title": "dock bar",
+        "title": "Dock Studio Dock",
         "transparent": true,
         "url": "dock.html",
         "visible": true,
@@ -30,6 +30,9 @@
   },
   "bundle": {
     "active": true,
+    "category": "Utility",
+    "shortDescription": "Customisable Windows desktop: dock, widgets and launcher",
+    "homepage": "https://github.com/gour4v97/Dock",
     "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
@@ -43,7 +46,9 @@
     ],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "installer-hooks.nsh"
       }
     }
   },
@@ -59,6 +64,6 @@
       }
     }
   },
-  "productName": "dock",
+  "productName": "Dock Studio",
   "version": "0.1.0"
 }

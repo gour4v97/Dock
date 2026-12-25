@@ -5,6 +5,115 @@
   color-scheme: light;
 }
 
+/*
+ * Design tokens, shared by every window. Use these instead of literal values;
+ * sizes that scale with a widget (compact/medium/large) live in lib/config/paths.ts.
+ *
+ * The theme colours are set from lib/theme/theme.ts because they follow the
+ * user's settings: --accent, --on-accent, --text, --text-muted, --text-faint,
+ * --surface, --surface-border, --surface-highlight, --shadow, --control,
+ * --control-hover, --field, --settings-bg, plus --font and --opacity.
+ */
+:root {
+  /* Type scale */
+  --font-size-2xs: 10px; /* calendar days, badges */
+  --font-size-xs: 11px; /* captions, key hints */
+  --font-size-sm: 12px; /* secondary text */
+  --font-size-md: 13px; /* body text, buttons, inputs */
+  --font-size-lg: 14px; /* row titles, navigation */
+  --font-size-xl: 18px; /* dialog titles, launcher input */
+  --font-size-2xl: 22px; /* page titles */
+
+  /* Spacing: gap, padding and margin */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 6px;
+  --space-sm: 8px;
+  --space-md: 10px;
+  --space-lg: 12px;
+  --space-xl: 16px;
+  --space-2xl: 20px;
+  --space-3xl: 28px;
+
+  /* Corners. Widgets use --widget-radius-* and dock tiles --icon-radius, which the user picks. */
+  --radius-xs: 6px; /* key hints */
+  --radius-sm: 8px; /* icons, small buttons */
+  --radius-md: 10px; /* buttons, inputs */
+  --radius-lg: 12px; /* option cards */
+  --radius-xl: 16px; /* section cards, dialogs */
+  --radius-full: 999px;
+
+  /* Motion. All zero when Windows animation effects are off. */
+  --motion-fast: 0.14s; /* hover and press */
+  --motion-base: 0.18s; /* state changes */
+  --motion-slow: 0.24s; /* things that travel */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Keyboard focus. The text colour, because an accent can match what's behind it. */
+  --focus-ring: 2px solid var(--text);
+  --focus-offset: 2px;
+
+  /* Status colours */
+  --danger: #ff8a7d;
+  --danger-surface: rgba(255, 82, 82, 0.14);
+  --danger-border: rgba(255, 82, 82, 0.35);
+  --warning: #ffd166;
+  --success: #4fd1c5;
+
+  /* Switched-off toggle */
+  --track: rgba(255, 255, 255, 0.16);
+}
+:root[data-theme='light'] {
+  --danger: #b3261e;
+  --track: rgba(15, 23, 42, 0.24);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0s;
+    --motion-base: 0s;
+    --motion-slow: 0s;
+  }
+}
+
+/*
+ * Windows contrast themes. System colours survive forced-colors mode while other
+ * colours are replaced, so anything drawn with a token keeps its meaning. Text on
+ * --accent also needs forced-color-adjust: none, or it gets a Canvas box behind it.
+ * !important because theme.ts sets these inline.
+ */
+@media (forced-colors: active) {
+  :root {
+    --accent: Highlight !important;
+    --on-accent: HighlightText !important;
+    --text: CanvasText !important;
+    --text-muted: CanvasText !important;
+    --text-faint: CanvasText !important;
+    --surface: Canvas !important;
+    --surface-border: CanvasText !important;
+    --control: Canvas !important;
+    --control-hover: Canvas !important;
+    --field: Field !important;
+    --settings-bg: Canvas !important;
+    --opacity: 1 !important;
+    --track: Canvas !important;
+    --danger: CanvasText;
+    --warning: CanvasText;
+    --success: CanvasText;
+    --focus-ring: 3px solid Highlight;
+  }
+  .surface {
+    border-color: CanvasText !important;
+    background: Canvas !important;
+  }
+}
+
+/* Shown for keyboard use, and in text fields whenever they are being edited. */
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
 html, body, #app {
   margin: 0;
   width: 100%;
@@ -27,7 +136,7 @@ button, input, select {
   box-shadow: var(--shadow), inset 0 1px 0 var(--surface-highlight);
   opacity: var(--opacity, 1);
   user-select: none;
-  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, border-radius 0.18s ease;
+  transition: background var(--motion-base) ease, border-color var(--motion-base) ease, box-shadow var(--motion-base) ease, border-radius var(--motion-base) ease;
 }
 
 /* Widget corner presets */
@@ -110,12 +219,12 @@ button, input, select {
   left: 50%;
   bottom: calc(100% + 10px);
   transform: translateX(-50%) translateY(4px) scale(0.96);
-  padding: 4px 10px;
-  border-radius: 999px;
+  padding: var(--space-2xs) var(--space-md);
+  border-radius: var(--radius-full);
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(12, 16, 26, 0.92);
   color: #eef4ff;
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
   font-weight: 600;
   line-height: 1.25;
   white-space: nowrap;
@@ -125,6 +234,6 @@ button, input, select {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.14s ease, transform 0.14s ease;
+  transition: opacity var(--motion-fast) ease, transform var(--motion-fast) ease;
   z-index: 10;
 }

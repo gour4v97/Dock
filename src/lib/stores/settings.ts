@@ -1,13 +1,6 @@
 import { get, writable } from 'svelte/store';
-import {
-  exists,
-  readTextFile,
-  writeTextFile,
-  mkdir,
-  BaseDirectory
-} from '@tauri-apps/plugin-fs';
 import { emit, listen } from '@tauri-apps/api/event';
-import { CONFIG_DIR, SETTINGS_FILE, SETTINGS_CHANGED_EVENT } from '../config/paths';
+import { SETTINGS_CHANGED_EVENT } from '../config/paths';
 import { DEFAULT_SHORTCUTS } from '../dock/defaults';
 import { faviconUrlFor } from '../dock/icons';
 import {
@@ -16,6 +9,8 @@ import {
   type WebSearch
 } from '../launcher/webSearch';
 import { mergeRemote } from './mergeRemote';
+import { loadSettingsFile, saveSettingsFile } from './settingsFile';
+import { isRecord, looksLikeSettings, migrate, SCHEMA_VERSION, validate } from './settingsSchema';
 
 export type ShortcutKind = 'url' | 'app';
 export type IconShape = 'rounded' | 'squircle' | 'circle' | 'sharp';
@@ -47,7 +42,11 @@ export type Shortcut = {
 };
 
 export type Settings = {
+  schemaVersion: number;
   onboardingCompleted: boolean;
+  startInTray: boolean; // read by the backend at startup
+  closeToTray: boolean;
+  trayHintShown: boolean; // the one-time note about closing to the tray
   locked: boolean;
   alwaysOnTop: boolean;
   opacity: number; // 0.3 - 1.0
@@ -106,11 +105,20 @@ export type Settings = {
     enabled: boolean;
     hotkey: string;
     webSearches: WebSearch[];
+    fileSearch: boolean;
+    fileFolders: string[]; // besides Desktop, Documents and Downloads
+    useEverything: boolean;
+    clipboardHistory: boolean;
+    clipboardHotkey: boolean; // open it with Ctrl+Shift+V
   };
 };
 
 export const DEFAULT_SETTINGS: Settings = {
+  schemaVersion: SCHEMA_VERSION,
   onboardingCompleted: false,
+  startInTray: true,
+  closeToTray: true,
+  trayHintShown: false,
   locked: false,
   alwaysOnTop: false,
   opacity: 0.85,
@@ -154,10 +162,22 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   weather: { enabled: true, city: 'New Delhi', unit: 'celsius' },
   calendar: { enabled: true, monitorKey: 'primary', size: 'medium', x: null, y: null },
-  launcher: { enabled: true, hotkey: 'Alt+Space', webSearches: DEFAULT_WEB_SEARCHES }
+  launcher: {
+    enabled: true,
+    hotkey: 'Alt+Space',
+    webSearches: DEFAULT_WEB_SEARCHES,
+    fileSearch: true,
+    fileFolders: [],
+    useEverything: true,
+    clipboardHistory: false,
+    clipboardHotkey: true
+  }
 };
 
 export const settings = writable<Settings>(DEFAULT_SETTINGS);
+
+/** Set when loading had to replace something in the settings file. */
+export const settingsNotice = writable('');
 
 let loaded = false;
 let saveTimer: number | undefined;
@@ -207,17 +227,6 @@ function withMissingUrlFavicons(value: Settings): Settings {
   };
 }
 
-async function writeToDisk(value: Settings) {
-  try {
-    await mkdir(CONFIG_DIR, { baseDir: BaseDirectory.AppConfig, recursive: true });
-    await writeTextFile(SETTINGS_FILE, JSON.stringify(value, null, 2), {
-      baseDir: BaseDirectory.AppConfig
-    });
-  } catch (error) {
-    console.error('Failed to write settings', error);
-  }
-}
-
 export async function initSettings() {
   if (loaded) return;
   loaded = true;
@@ -240,16 +249,12 @@ export async function initSettings() {
   });
 
   try {
-    const hasFile = await exists(SETTINGS_FILE, { baseDir: BaseDirectory.AppConfig });
-    if (hasFile) {
-      const raw = await readTextFile(SETTINGS_FILE, { baseDir: BaseDirectory.AppConfig });
-      const parsed = JSON.parse(raw) as Partial<Settings>;
-      if (typeof parsed.onboardingCompleted !== 'boolean') {
-        parsed.onboardingCompleted = true;
-      }
-      settings.set(withMissingUrlFavicons(mergeSettings(parsed)));
+    const file = await loadSettingsFile(DEFAULT_SETTINGS);
+    if (file) {
+      settings.set(withMissingUrlFavicons(file.settings));
+      settingsNotice.set(file.notice);
     } else {
-      await writeToDisk(withMissingUrlFavicons(DEFAULT_SETTINGS));
+      await saveSettingsFile(withMissingUrlFavicons(DEFAULT_SETTINGS));
     }
   } catch (error) {
     console.error('Failed to load settings', error);
@@ -268,7 +273,7 @@ export async function initSettings() {
       const value = get(settings);
       base = value;
       // Write first, so a window that misses the event finds it in the file.
-      void writeToDisk(value).then(() => emit(SETTINGS_CHANGED_EVENT, value));
+      void saveSettingsFile(value).then(() => emit(SETTINGS_CHANGED_EVENT, value));
     }, 120);
   });
   subscribed = true;
@@ -280,46 +285,22 @@ export function exportSettingsJson(): string {
 
 export function restoreSettingsFromJson(raw: string): Settings {
   const parsed = JSON.parse(raw) as unknown;
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     throw new Error('Backup file must contain a JSON settings object');
   }
-
-  const candidate = parsed as Partial<Settings>;
-  const merged = mergeSettings(candidate);
-
-  if (candidate.theme !== undefined && candidate.theme !== 'dark' && candidate.theme !== 'light') {
+  if (!looksLikeSettings(parsed)) {
+    throw new Error('This file does not contain Dock Studio settings');
+  }
+  if (parsed.theme !== undefined && parsed.theme !== 'dark' && parsed.theme !== 'light') {
     throw new Error('Invalid theme value in backup');
   }
-
-  if (typeof merged.opacity !== 'number' || Number.isNaN(merged.opacity)) {
-    merged.opacity = DEFAULT_SETTINGS.opacity;
-  } else {
-    merged.opacity = Math.min(1, Math.max(0.3, merged.opacity));
+  if (isRecord(parsed.dock) && parsed.dock.shortcuts !== undefined) {
+    if (!Array.isArray(parsed.dock.shortcuts)) throw new Error('Invalid shortcuts list in backup');
   }
 
-  if (candidate.dock?.shortcuts !== undefined) {
-    if (!Array.isArray(candidate.dock.shortcuts)) {
-      throw new Error('Invalid shortcuts list in backup');
-    }
-    merged.dock.shortcuts = candidate.dock.shortcuts
-      .filter(
-        (item): item is Shortcut =>
-          Boolean(item) &&
-          typeof item === 'object' &&
-          typeof item.label === 'string' &&
-          (item.kind === 'url' || item.kind === 'app') &&
-          typeof item.target === 'string'
-      )
-      .map((item) => ({
-        ...item,
-        id: typeof item.id === 'string' && item.id ? item.id : randomId(),
-        color: typeof item.color === 'string' && item.color ? item.color : TILE_COLORS[0]
-      }));
-  }
-
-  const normalized = withMissingUrlFavicons(merged);
-  settings.set(normalized);
-  return normalized;
+  const restored = withMissingUrlFavicons(validate(migrate(parsed), DEFAULT_SETTINGS).settings);
+  settings.set(restored);
+  return restored;
 }
 
 export function patchSettings(patch: Partial<Settings>) {

@@ -325,7 +325,7 @@
     display: block;
     margin-top: 3px;
     color: var(--text-faint);
-    font-size: 10px;
+    font-size: var(--font-size-2xs);
   }
 
   .navigation {
@@ -339,10 +339,10 @@
     display: grid;
     place-items: center;
     border: 0;
-    border-radius: 9px;
+    border-radius: var(--radius-sm);
     background: var(--control);
-    color: rgba(238, 244, 255, 0.7);
-    font-size: 15px;
+    color: var(--text-muted);
+    font-size: var(--font-size-lg);
     cursor: pointer;
   }
 
@@ -357,9 +357,9 @@
   }
 
   .weekdays {
-    margin-top: 16px;
+    margin-top: var(--space-xl);
     color: var(--text-faint);
-    font-size: 9px;
+    font-size: var(--font-size-2xs);
     font-weight: 700;
     text-align: center;
   }
@@ -388,6 +388,7 @@
 
   .days span.today {
     color: var(--on-accent);
+    forced-color-adjust: none;
     background: var(--accent);
     box-shadow: 0 5px 14px color-mix(in srgb, var(--accent) 45%, transparent);
   }

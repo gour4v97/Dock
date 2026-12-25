@@ -2,12 +2,17 @@ import type { WidgetSize } from '../stores/settings';
 
 export const CONFIG_DIR = 'dock';
 export const SETTINGS_FILE = 'dock/settings.json';
+/** The file as it was before an upgrade or repair. */
+export const SETTINGS_BACKUP_FILE = 'dock/settings.bak';
+/** A settings file that could not be read at all. */
+export const SETTINGS_DAMAGED_FILE = 'dock/settings.damaged.json';
 
 export const SETTINGS_CHANGED_EVENT = 'dock://settings-changed';
 export const RUNNING_APPS_EVENT = 'dock://running-apps';
 export const DOCK_AUTO_HIDE_EVENT = 'dock://auto-hide';
 export const DISPLAYS_CHANGED_EVENT = 'dock://displays-changed';
 export const ENABLE_CLOCK_EVENT = 'dock://enable-clock';
+export const EXPLAIN_TRAY_EVENT = 'dock://explain-tray';
 export const LAUNCHER_OPENED_EVENT = 'dock://launcher-opened';
 
 export const DOCK_ITEM_SIZE = 56; // px, base icon tile

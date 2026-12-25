@@ -209,7 +209,7 @@
     display: flex;
     align-items: baseline;
     justify-content: center;
-    gap: 8px;
+    gap: var(--space-sm);
   }
 
   .time {
@@ -225,7 +225,7 @@
 
   .meridiem {
     color: var(--text-muted);
-    font-size: 15px;
+    font-size: var(--font-size-lg);
     font-weight: 600;
     letter-spacing: 0.08em;
     opacity: 0.78;
@@ -234,9 +234,9 @@
   .hint {
     margin-top: 14px;
     color: var(--text-faint);
-    font-size: 12px;
+    font-size: var(--font-size-sm);
     opacity: 0;
-    transition: opacity 0.16s ease;
+    transition: opacity var(--motion-fast) ease;
   }
 
   .clock-card:hover .hint {

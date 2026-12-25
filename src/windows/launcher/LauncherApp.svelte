@@ -11,6 +11,7 @@
     refreshProviders,
     searchActions
   } from '../../lib/launcher/providers';
+  import { clearClipboardHistory, isClipQuery } from '../../lib/launcher/providers/clipboard';
   import { settings, initSettings } from '../../lib/stores/settings';
   import { LAUNCHER_OPENED_EVENT } from '../../lib/config/paths';
   import { applyTheme } from '../../lib/theme/theme';
@@ -53,6 +54,7 @@
   let runningAction = false;
 
   $: hasQuery = query.trim().length > 0;
+  $: clipView = isClipQuery(query);
   $: showEmptyState = hasQuery && results.length === 0;
   $: showPanel = results.length > 0 || showEmptyState;
   $: activeItem = results[selectedIndex] ?? null;
@@ -162,7 +164,8 @@
         });
     const [apps, actions] = await Promise.all([searchApps, searchActions(value)]);
     if (seq !== searchSeq) return;
-    results = mergeResults(apps, actions);
+    // The whole clipboard history can be scrolled through.
+    results = isClipQuery(value) ? actions : mergeResults(apps, actions);
     selectedIndex = 0;
     armedId = null;
     await syncWindowHeight(results.length, value.trim().length > 0 && results.length === 0);
@@ -242,7 +245,16 @@
 
   async function openItemLocation(item: LauncherItem) {
     if (item.kind === 'action') {
-      showHint("This result doesn't have a file location");
+      if (!item.openLocation) {
+        showHint("This result doesn't have a file location");
+        return;
+      }
+      try {
+        await item.openLocation();
+        closeLauncher();
+      } catch (error) {
+        showHint(typeof error === 'string' ? error : 'Could not open file location');
+      }
       return;
     }
     if (item.kind === 'uwp') {
@@ -258,6 +270,16 @@
       }
     } catch (error) {
       showHint(typeof error === 'string' ? error : 'Could not open file location');
+    }
+  }
+
+  async function clearClips() {
+    try {
+      await clearClipboardHistory();
+      setQuery('clip ');
+      showHint('Clipboard history cleared');
+    } catch (error) {
+      showHint(typeof error === 'string' ? error : 'Could not clear clipboard history');
     }
   }
 
@@ -287,7 +309,8 @@
         return;
       }
     }
-    await openFallbackSearch();
+    // What someone looks for in their clipboard is not for a search engine.
+    if (!clipView) await openFallbackSearch();
   }
 
   function onInput() {
@@ -298,11 +321,19 @@
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (query.length > 0) {
-        setQuery('');
+      if (clipView && !query.slice('clip '.length).trim()) {
+        closeLauncher();
+      } else if (query.length > 0) {
+        setQuery(clipView ? 'clip ' : '');
       } else {
         closeLauncher();
       }
+      return;
+    }
+
+    if (clipView && event.key === 'Delete' && event.ctrlKey && event.shiftKey) {
+      event.preventDefault();
+      if (!event.repeat) void clearClips();
       return;
     }
 
@@ -348,7 +379,7 @@
     if (event.key === 'Tab' && results.length > 0) {
       event.preventDefault();
       const picked = results[selectedIndex] ?? results[0];
-      if (picked) {
+      if (picked && !clipView) {
         setQuery(picked.name);
       }
       return;
@@ -389,14 +420,14 @@
       await runSearch('');
       await tick();
       focusInput(true);
-      unlistenOpened = await listen(LAUNCHER_OPENED_EVENT, async () => {
-        query = '';
+      unlistenOpened = await listen<string>(LAUNCHER_OPENED_EVENT, async (event) => {
+        query = event.payload;
         clearHint();
         openAnimToggle = !openAnimToggle;
         void refreshProviders();
-        await runSearch('');
+        await runSearch(query);
         await tick();
-        focusInput(true);
+        focusInput(!query);
       });
     })();
 
@@ -427,8 +458,8 @@
         aria-expanded={results.length > 0}
         aria-controls="launcher-results"
         aria-activedescendant={activeOptionId}
-        placeholder="Search apps, web, or enter URL…"
-        aria-label="Search apps, web and commands"
+        placeholder="Search apps, files, web, or enter URL…"
+        aria-label="Search apps, files, web and commands"
         autocomplete="off"
         spellcheck="false"
       />
@@ -488,20 +519,31 @@
                   <span class="item-sub">{formatSubtitle(item)}</span>
                 </span>
 
-                <kbd class="num-badge" aria-label={`Alt+${index + 1}`}>{index + 1}</kbd>
+                {#if index < 8}
+                  <kbd class="num-badge" aria-label={`Alt+${index + 1}`}>{index + 1}</kbd>
+                {/if}
               </button>
             {/each}
           </div>
         {:else}
           <div class="empty-state" role="status">
-            <span class="empty-title">No apps found</span>
-            <span class="empty-sub">Press Enter to search Google or open URL</span>
+            {#if clipView}
+              <span class="empty-title">Nothing here</span>
+              <span class="empty-sub">Text you copy from now on shows up here</span>
+            {:else}
+              <span class="empty-title">Nothing found</span>
+              <span class="empty-sub">Press Enter to search Google or open URL</span>
+            {/if}
           </div>
         {/if}
 
         <footer class="footer" aria-live="polite">
           {#if hintMessage}
             <span class="hint-toast">{hintMessage}</span>
+          {:else if clipView}
+            <span class="shortcut"><kbd>↵</kbd> Paste</span>
+            <span class="shortcut"><kbd>Ctrl+Shift+Del</kbd> Clear history</span>
+            <span class="shortcut"><kbd>Esc</kbd> {query.slice(5).trim() ? 'Clear' : 'Close'}</span>
           {:else}
             <span class="shortcut"><kbd>↵</kbd> Open</span>
             <span class="shortcut"><kbd>Ctrl+↵</kbd> Admin</span>
@@ -540,29 +582,22 @@
   .launcher-root {
     width: 100vw;
     height: 100vh;
-    padding: 10px 14px;
+    padding: var(--space-md) 14px;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
-    gap: 8px;
+    gap: var(--space-sm);
     background: transparent;
   }
 
   .launcher-root.anim-a {
-    animation: launcher-in-a 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: launcher-in-a var(--motion-fast) var(--ease-out);
   }
 
   .launcher-root.anim-b {
-    animation: launcher-in-b 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .launcher-root.anim-a,
-    .launcher-root.anim-b {
-      animation: none;
-    }
+    animation: launcher-in-b var(--motion-fast) var(--ease-out);
   }
 
   :global([data-performance-mode='true']) .launcher-root.anim-a,
@@ -577,8 +612,8 @@
     box-sizing: border-box;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 0 16px 0 18px;
+    gap: var(--space-lg);
+    padding: 0 var(--space-xl) 0 18px;
     border-radius: var(--widget-radius-md, 20px);
     background: color-mix(in srgb, var(--surface) 88%, rgba(12, 16, 26, 0.94));
     box-shadow: var(--shadow), inset 0 1px 0 var(--surface-highlight);
@@ -624,7 +659,7 @@
     background: transparent;
     color: var(--text);
     font-family: var(--font, Inter, system-ui, sans-serif);
-    font-size: 18px;
+    font-size: var(--font-size-xl);
     font-weight: 500;
     user-select: text;
   }
@@ -636,18 +671,18 @@
   .hints {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-xs);
     flex: none;
   }
 
   kbd {
-    padding: 2px 7px;
-    border-radius: 6px;
+    padding: var(--space-3xs) 7px;
+    border-radius: var(--radius-xs);
     border: 1px solid var(--surface-border);
     background: var(--control);
     color: var(--text-faint);
     font-family: inherit;
-    font-size: 11px;
+    font-size: var(--font-size-xs);
     font-weight: 600;
     line-height: 1.3;
     white-space: nowrap;
@@ -666,7 +701,7 @@
   }
 
   .results {
-    padding: 6px;
+    padding: var(--space-xs);
     display: flex;
     flex-direction: column;
     max-height: 448px;
@@ -677,14 +712,14 @@
     width: 100%;
     height: 56px;
     flex: none;
-    padding: 0 12px;
+    padding: 0 var(--space-lg);
     border: 0;
     border-radius: var(--widget-radius-sm, 12px);
     background: transparent;
     color: var(--text);
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-lg);
     text-align: left;
     cursor: pointer;
     font-family: var(--font, Inter, system-ui, sans-serif);
@@ -702,7 +737,7 @@
     flex: none;
     display: grid;
     place-items: center;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     overflow: hidden;
   }
 
@@ -716,12 +751,13 @@
   .letter-fallback {
     width: 32px;
     height: 32px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     display: grid;
     place-items: center;
-    font-size: 14px;
+    font-size: var(--font-size-lg);
     font-weight: 700;
     color: var(--on-accent);
+    forced-color-adjust: none;
     background: var(--accent);
   }
 
@@ -730,14 +766,14 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
   }
 
   .item-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 14.5px;
+    font-size: var(--font-size-lg);
     font-weight: 500;
     line-height: 1.25;
   }
@@ -746,7 +782,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: var(--font-size-sm);
     color: var(--text-faint);
     line-height: 1.2;
   }
@@ -761,7 +797,7 @@
     flex: none;
     min-width: 22px;
     text-align: center;
-    font-size: 11px;
+    font-size: var(--font-size-xs);
     opacity: 0.78;
   }
 
@@ -782,13 +818,13 @@
   }
 
   .empty-title {
-    font-size: 14px;
+    font-size: var(--font-size-lg);
     font-weight: 600;
     color: var(--text);
   }
 
   .empty-sub {
-    font-size: 12px;
+    font-size: var(--font-size-sm);
     color: var(--text-faint);
   }
 
@@ -800,8 +836,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    font-size: 11px;
+    gap: var(--space-md);
+    font-size: var(--font-size-xs);
     color: var(--text-faint);
     white-space: nowrap;
   }
@@ -813,12 +849,29 @@
   }
 
   .shortcut kbd {
-    font-size: 10px;
+    font-size: var(--font-size-2xs);
     padding: 1px 5px;
   }
 
   .hint-toast {
     color: var(--accent);
     font-weight: 600;
+  }
+
+  @media (forced-colors: active) {
+    .launcher-bar:focus-within {
+      border-color: Highlight !important;
+    }
+    .result-row.selected {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+    .result-row.selected *,
+    .result-row.selected .num-badge {
+      border-color: currentColor;
+      background: transparent;
+      color: inherit;
+    }
   }
 </style>

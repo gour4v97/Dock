@@ -1,7 +1,14 @@
+mod clipboard;
+#[cfg(target_os = "windows")]
+mod clipboard_win;
+mod diagnostics;
+mod everything;
+mod files;
 mod icons;
 mod launcher;
 mod launcher_index;
 mod running;
+mod startup;
 mod system;
 mod taskbar;
 mod wallpaper;
@@ -197,9 +204,9 @@ struct WidgetWindowSpec {
 /// Initial size only: each widget page sets its saved size and position before showing.
 fn widget_window_spec(label: &str) -> Option<WidgetWindowSpec> {
     let (url, title, width, height) = match label {
-        "main" => ("index.html", "dock", 340.0, 220.0),
-        "search" => ("search.html", "dock search", 480.0, 96.0),
-        "calendar" => ("calendar.html", "dock calendar", 250.0, 270.0),
+        "main" => ("index.html", "Dock Studio Clock", 340.0, 220.0),
+        "search" => ("search.html", "Dock Studio Search", 480.0, 96.0),
+        "calendar" => ("calendar.html", "Dock Studio Calendar", 250.0, 270.0),
         _ => return None,
     };
     Some(WidgetWindowSpec { url, title, width, height })
@@ -772,24 +779,48 @@ fn start_dock_event_watcher(app: tauri::AppHandle) {
     });
 }
 
+fn show_settings_if_created(app: &tauri::AppHandle) -> bool {
+    let Some(window) = app.get_webview_window("settings") else {
+        return false;
+    };
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+    true
+}
+
 fn open_settings(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("settings") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+    if show_settings_if_created(app) {
         return;
     }
+    // Callers are commands and tray or window events, where building a window
+    // deadlocks on Windows, so build it on a thread of its own.
+    let app = app.clone();
+    std::thread::spawn(move || create_settings_window(&app));
+}
 
-    if let Ok(window) =
-        WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-            .title("Dock")
-            .inner_size(980.0, 680.0)
-            .min_inner_size(820.0, 560.0)
-            .resizable(true)
-            .center()
-            .build()
+fn create_settings_window(app: &tauri::AppHandle) {
+    match WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+        .title("Dock Studio")
+        .inner_size(980.0, 680.0)
+        .min_inner_size(820.0, 560.0)
+        .resizable(true)
+        .center()
+        .build()
     {
-        let _ = window.set_focus();
+        Ok(window) => {
+            let _ = window.set_focus();
+        }
+        // A second click can get here before the first one's window exists.
+        Err(error) => {
+            if !show_settings_if_created(app) {
+                diagnostics::log(
+                    diagnostics::Level::Error,
+                    "app",
+                    &format!("Could not create the settings window: {error}"),
+                );
+            }
+        }
     }
 }
 
@@ -810,16 +841,27 @@ fn open_onboarding(app: &tauri::AppHandle) {
         return;
     }
 
-    let _ = WebviewWindowBuilder::new(
-        app,
-        "onboarding",
-        WebviewUrl::App("onboarding.html".into()),
-    )
-    .title("Welcome to Dock")
-    .inner_size(560.0, 600.0)
-    .resizable(false)
-    .center()
-    .build();
+    // On its own thread for the same reason as in `open_settings`.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let created = WebviewWindowBuilder::new(
+            &app,
+            "onboarding",
+            WebviewUrl::App("onboarding.html".into()),
+        )
+        .title("Welcome to Dock Studio")
+        .inner_size(560.0, 600.0)
+        .resizable(false)
+        .center()
+        .build();
+        if let Err(error) = created {
+            diagnostics::log(
+                diagnostics::Level::Error,
+                "app",
+                &format!("Could not create the setup window: {error}"),
+            );
+        }
+    });
 }
 
 #[tauri::command]
@@ -866,14 +908,23 @@ fn toggle_dock(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            open_settings(app);
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if startup::is_quit_request(&args) {
+                // Before returning: the installer goes on once the second copy has exited.
+                taskbar::release(app);
+                app.exit(0);
+            } else {
+                open_settings(app);
+            }
         }))
         .manage(DockRegion::default())
         .manage(WidgetAppearanceState::default())
+        .manage(startup::CloseBehaviourState::default())
         .manage(launcher::LauncherState::default())
         .manage(launcher_index::LauncherIndexState::default())
+        .manage(files::FileSearchState::default())
+        .manage(clipboard::ClipboardState::default())
         .manage(taskbar::TaskbarState::default())
         .manage(taskbar::AppBarState::default())
         .register_uri_scheme_protocol("dockicon", |ctx, request| {
@@ -889,7 +940,7 @@ pub fn run() {
             if window.label() == "settings" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
-                    let _ = window.hide();
+                    startup::on_settings_close(window);
                 }
             } else if window.label() == launcher::LAUNCHER_LABEL {
                 launcher::handle_launcher_window_event(window, event);
@@ -938,6 +989,7 @@ pub fn run() {
             wallpaper::set_desktop_wallpaper_from_url,
             taskbar::set_taskbar_auto_hide,
             taskbar::set_dock_appbar,
+            taskbar::release_taskbar,
             set_vibrancy,
             is_battery_saver_active,
             set_widgets_always_on_top,
@@ -946,6 +998,7 @@ pub fn run() {
             set_dock_hovered,
             set_dock_auto_hide,
             open_settings_window,
+            startup::set_close_behaviour,
             open_onboarding_window,
             launcher::show_launcher_window,
             launcher::hide_launcher_window,
@@ -958,6 +1011,15 @@ pub fn run() {
             launcher_index::set_launcher_usage_tracking,
             launcher_index::clear_launcher_usage,
             launcher_index::get_launcher_index_stats,
+            files::refresh_file_search,
+            files::search_files,
+            clipboard::set_clipboard_history,
+            clipboard::clear_clipboard_history,
+            clipboard::search_clips,
+            clipboard::paste_clip,
+            diagnostics::log_problem,
+            diagnostics::open_logs_folder,
+            diagnostics::get_diagnostics,
             quit_app,
             export_settings_backup,
             import_settings_backup
@@ -971,7 +1033,7 @@ pub fn run() {
                 CheckMenuItem::with_id(app, "dock", "Show Dock", true, true, None::<&str>)?;
             let show_item = MenuItem::with_id(app, "show", "Show Clock", true, None::<&str>)?;
             let hide_item = MenuItem::with_id(app, "hide", "Hide Clock", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit Dock", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit Dock Studio", true, None::<&str>)?;
 
             let menu = Menu::with_items(
                 app,
@@ -987,17 +1049,26 @@ pub fn run() {
 
             apply_always_on_top_all(app.handle(), false);
             launcher::init_launcher(app.handle());
+            clipboard::init_clipboard(app.handle());
             launcher_index::init_index(app.handle());
-            open_settings(app.handle());
+            if app.state::<startup::OpenSettingsAtStart>().0 {
+                open_settings(app.handle());
+            }
 
             #[cfg(target_os = "windows")]
             start_dock_event_watcher(app.handle().clone());
 
             running::start_running_apps_watcher(app.handle().clone());
 
-            TrayIconBuilder::new()
+            let mut tray = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("dock")
+                // Left click opens settings instead, below.
+                .show_menu_on_left_click(false)
+                .tooltip("Dock Studio");
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "settings" => open_settings(app),
                     "launcher" => launcher::show_launcher(app),
@@ -1035,18 +1106,39 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building dock")
-        .run(|app_handle, event| {
-            if let tauri::RunEvent::Exit = event {
-                taskbar::remove_appbar_if_registered(app_handle);
-                taskbar::restore_taskbar_if_modified(app_handle);
-            }
-        });
+        .expect("error while building dock");
+
+    // Asked to quit, and no running copy took the request: there is nothing to do.
+    if startup::is_quit_request(&std::env::args().collect::<Vec<_>>()) {
+        return;
+    }
+
+    diagnostics::init(app.handle());
+
+    // Before `run`, which creates the dock window.
+    app.manage(startup::open_settings_at_start(&app));
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            taskbar::release(app_handle);
+            diagnostics::log(diagnostics::Level::Info, "app", "Stopped");
+        }
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::{widget_window_spec, WIDGET_WINDOWS};
+
+    // The settings store saves through the fs plugin, and `fs:default` only reads.
+    #[test]
+    fn capability_allows_saving_settings() {
+        let capability: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        let permissions = capability["permissions"].as_array().unwrap();
+        for needed in ["fs:allow-write-text-file", "fs:allow-rename"] {
+            assert!(permissions.iter().any(|p| p == needed), "{needed}");
+        }
+    }
 
     #[test]
     fn every_widget_window_has_a_spec() {
