@@ -39,6 +39,7 @@ pub struct LauncherItem {
     pub name: String,
     pub kind: String,
     pub target: String,
+    pub launch_path: String,
     pub icon_key: Option<String>,
     pub match_indices: Vec<usize>,
 }
@@ -50,6 +51,7 @@ impl LauncherItem {
             name: entry.name.clone(),
             kind: entry.kind.clone(),
             target: entry.target.clone(),
+            launch_path: entry.launch_path.clone(),
             icon_key: entry.icon_key.clone(),
             match_indices,
         }

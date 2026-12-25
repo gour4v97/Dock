@@ -1,9 +1,10 @@
 import type { ActionItem, Provider } from '../types';
 import { calculatorProvider } from './calculator';
+import { dockProvider } from './dock';
 import { systemProvider } from './system';
 import { webProvider } from './web';
 
-const PROVIDERS: Provider[] = [calculatorProvider, webProvider, systemProvider];
+const PROVIDERS: Provider[] = [calculatorProvider, webProvider, dockProvider, systemProvider];
 
 const MAX_RESULTS = 8;
 /** Rows kept for actions below the apps when both could fill the list. */
