@@ -4,18 +4,26 @@
   import { listen } from '@tauri-apps/api/event';
   import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
   import { openUrl } from '@tauri-apps/plugin-opener';
+  import type { ActionItem } from '../../lib/launcher/types';
+  import {
+    isClaimed,
+    mergeResults,
+    refreshProviders,
+    searchActions
+  } from '../../lib/launcher/providers';
   import { settings, initSettings } from '../../lib/stores/settings';
   import { LAUNCHER_OPENED_EVENT } from '../../lib/config/paths';
   import { applyTheme } from '../../lib/theme/theme';
 
-  type LauncherItem = {
+  type AppItem = {
     id: string;
     name: string;
-    kind: 'lnk' | 'uwp' | string;
+    kind: 'lnk' | 'uwp';
     target: string;
     iconKey: string | null;
     matchIndices: number[];
   };
+  type LauncherItem = AppItem | ActionItem;
 
   const WINDOW_WIDTH = 640;
   const ROOT_PAD_Y = 20;
@@ -41,6 +49,8 @@
   let hintMessage = '';
   let hintTimer: number | undefined;
   let openAnimToggle = false;
+  let armedId: string | null = null; // action waiting for its confirming Enter
+  let runningAction = false;
 
   $: hasQuery = query.trim().length > 0;
   $: showEmptyState = hasQuery && results.length === 0;
@@ -75,6 +85,7 @@
   }
 
   function formatSubtitle(item: LauncherItem): string {
+    if (item.kind === 'action') return item.subtitle;
     if (item.kind === 'uwp') {
       const pkg = item.target.split('!')[0] ?? '';
       const publisher = pkg.split('_')[0]?.split('.')[0] ?? '';
@@ -112,12 +123,16 @@
     return (name.trim()[0] ?? '?').toUpperCase();
   }
 
-  function showHint(message: string) {
-    hintMessage = message;
+  function clearHint() {
     if (hintTimer) window.clearTimeout(hintTimer);
-    hintTimer = window.setTimeout(() => {
-      hintMessage = '';
-    }, 2400);
+    hintMessage = '';
+    armedId = null;
+  }
+
+  function showHint(message: string) {
+    clearHint();
+    hintMessage = message;
+    hintTimer = window.setTimeout(clearHint, 2400);
   }
 
   async function syncWindowHeight(count: number, emptyState: boolean) {
@@ -139,18 +154,25 @@
 
   async function runSearch(value: string) {
     const seq = ++searchSeq;
-    try {
-      const items = await invoke<LauncherItem[]>('launcher_search', { query: value });
-      if (seq !== searchSeq) return;
-      results = items;
-      selectedIndex = 0;
-      await syncWindowHeight(items.length, value.trim().length > 0 && items.length === 0);
-    } catch (error) {
-      if (seq !== searchSeq) return;
-      console.error('Launcher search failed', error);
-      results = [];
-      await syncWindowHeight(0, value.trim().length > 0);
-    }
+    const searchApps = isClaimed(value)
+      ? Promise.resolve([])
+      : invoke<AppItem[]>('launcher_search', { query: value }).catch((error) => {
+          console.error('Launcher search failed', error);
+          return [];
+        });
+    const [apps, actions] = await Promise.all([searchApps, searchActions(value)]);
+    if (seq !== searchSeq) return;
+    results = mergeResults(apps, actions);
+    selectedIndex = 0;
+    armedId = null;
+    await syncWindowHeight(results.length, value.trim().length > 0 && results.length === 0);
+  }
+
+  function setQuery(value: string) {
+    query = value;
+    clearHint();
+    void runSearch(value);
+    void tick().then(() => focusInput(false));
   }
 
   function focusInput(selectAll = false) {
@@ -171,18 +193,45 @@
 
   function moveSelection(nextIndex: number) {
     if (results.length === 0) return;
+    if (armedId) clearHint();
     selectedIndex = nextIndex;
     void tick().then(scrollSelectedIntoView);
   }
 
   function closeLauncher() {
     query = '';
-    hintMessage = '';
+    clearHint();
     searchSeq++;
     void invoke('hide_launcher_window');
   }
 
+  async function runAction(item: ActionItem) {
+    if (runningAction) return;
+    if (item.confirm && armedId !== item.id) {
+      showHint(item.confirm);
+      armedId = item.id;
+      return;
+    }
+    runningAction = true;
+    try {
+      const result = await item.run();
+      if (result && 'hint' in result) showHint(result.hint);
+      else if (result && 'query' in result) setQuery(result.query);
+      else closeLauncher();
+    } catch (error) {
+      console.error('Launcher action failed', item.id, error);
+      showHint(typeof error === 'string' ? error : `Could not run "${item.name}"`);
+    } finally {
+      runningAction = false;
+    }
+  }
+
   async function launchItem(item: LauncherItem, asAdmin = false) {
+    if (item.kind === 'action') {
+      if (asAdmin) showHint('Only apps can run as administrator');
+      else await runAction(item);
+      return;
+    }
     closeLauncher();
     try {
       await invoke('launcher_run', { id: item.id, asAdmin });
@@ -192,6 +241,10 @@
   }
 
   async function openItemLocation(item: LauncherItem) {
+    if (item.kind === 'action') {
+      showHint("This result doesn't have a file location");
+      return;
+    }
     if (item.kind === 'uwp') {
       showHint("Store apps don't have a file location");
       return;
@@ -238,7 +291,7 @@
   }
 
   function onInput() {
-    hintMessage = '';
+    clearHint();
     void runSearch(query);
   }
 
@@ -246,13 +299,16 @@
     if (event.key === 'Escape') {
       event.preventDefault();
       if (query.length > 0) {
-        query = '';
-        hintMessage = '';
-        void runSearch('');
-        focusInput(false);
+        setQuery('');
       } else {
         closeLauncher();
       }
+      return;
+    }
+
+    // Holding Enter must not run a result twice or confirm an action.
+    if (event.key === 'Enter' && event.repeat) {
+      event.preventDefault();
       return;
     }
 
@@ -293,10 +349,7 @@
       event.preventDefault();
       const picked = results[selectedIndex] ?? results[0];
       if (picked) {
-        query = picked.name;
-        hintMessage = '';
-        void runSearch(query);
-        void tick().then(() => focusInput(false));
+        setQuery(picked.name);
       }
       return;
     }
@@ -332,13 +385,15 @@
 
     (async () => {
       await initSettings();
+      await refreshProviders();
       await runSearch('');
       await tick();
       focusInput(true);
       unlistenOpened = await listen(LAUNCHER_OPENED_EVENT, async () => {
         query = '';
-        hintMessage = '';
+        clearHint();
         openAnimToggle = !openAnimToggle;
+        void refreshProviders();
         await runSearch('');
         await tick();
         focusInput(true);
@@ -373,7 +428,7 @@
         aria-controls="launcher-results"
         aria-activedescendant={activeOptionId}
         placeholder="Search apps, web, or enter URL…"
-        aria-label="Search installed apps"
+        aria-label="Search apps, web and commands"
         autocomplete="off"
         spellcheck="false"
       />
@@ -390,7 +445,7 @@
             id="launcher-results"
             class="results"
             role="listbox"
-            aria-label="App results"
+            aria-label="Results"
           >
             {#each results as item, index (item.id)}
               {@const src = iconUrl(item)}
@@ -420,7 +475,7 @@
                       on:error={() => handleIconError(item.iconKey)}
                     />
                   {:else}
-                    <span class="letter-fallback">{fallbackLetter(item.name)}</span>
+                    <span class="letter-fallback">{item.kind === 'action' ? item.glyph : fallbackLetter(item.name)}</span>
                   {/if}
                 </span>
 
