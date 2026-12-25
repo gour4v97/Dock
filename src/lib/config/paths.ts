@@ -7,6 +7,7 @@ export const SETTINGS_CHANGED_EVENT = 'dock://settings-changed';
 export const RUNNING_APPS_EVENT = 'dock://running-apps';
 export const DOCK_AUTO_HIDE_EVENT = 'dock://auto-hide';
 export const DISPLAYS_CHANGED_EVENT = 'dock://displays-changed';
+export const ENABLE_CLOCK_EVENT = 'dock://enable-clock';
 export const LAUNCHER_OPENED_EVENT = 'dock://launcher-opened';
 
 export const DOCK_ITEM_SIZE = 56; // px, base icon tile

@@ -39,6 +39,7 @@ pub struct LauncherItem {
     pub name: String,
     pub kind: String,
     pub target: String,
+    pub launch_path: String,
     pub icon_key: Option<String>,
     pub match_indices: Vec<usize>,
 }
@@ -50,6 +51,7 @@ impl LauncherItem {
             name: entry.name.clone(),
             kind: entry.kind.clone(),
             target: entry.target.clone(),
+            launch_path: entry.launch_path.clone(),
             icon_key: entry.icon_key.clone(),
             match_indices,
         }
@@ -1023,7 +1025,7 @@ pub fn handle_icon_protocol(
 }
 
 #[cfg(target_os = "windows")]
-fn shell_execute(verb: &str, target: &str) -> Result<(), String> {
+pub fn shell_execute(verb: &str, target: &str) -> Result<(), String> {
     use windows::core::HSTRING;
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -1079,6 +1081,41 @@ pub async fn launcher_search(app: AppHandle, query: String) -> Vec<LauncherItem>
     })
     .await
     .unwrap_or_default()
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenWindow {
+    pub hwnd: isize,
+    pub title: String,
+    pub exe_name: String,
+    pub icon_key: Option<String>,
+}
+
+/// Every open window, with the icon of the indexed app it belongs to.
+#[tauri::command(async)]
+pub fn list_open_windows(state: State<'_, LauncherIndexState>) -> Vec<OpenWindow> {
+    let windows = crate::running::enumerate_open_windows();
+    let icons: HashMap<String, String> = state
+        .data
+        .read()
+        .map(|data| {
+            data.entries
+                .iter()
+                .filter_map(|e| Some((e.target.to_lowercase(), e.icon_key.clone()?)))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    windows
+        .into_iter()
+        .map(|window| OpenWindow {
+            hwnd: window.hwnd,
+            icon_key: icons.get(&window.exe_path).cloned(),
+            title: window.title,
+            exe_name: window.exe_name,
+        })
+        .collect()
 }
 
 #[tauri::command]

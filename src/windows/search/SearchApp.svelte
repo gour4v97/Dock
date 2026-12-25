@@ -15,6 +15,7 @@
     placeWindowPhysical,
     resolveMonitor
   } from '../../lib/system/monitors';
+  import { setOwnVisibility } from '../../lib/system/widgetWindow';
   import { applyTheme } from '../../lib/theme/theme';
 
   $: applyTheme($settings);
@@ -33,8 +34,7 @@
   $: searchDim = SEARCH_METRICS[searchSize] ?? SEARCH_METRICS.medium;
 
   $: if (ready) {
-    if (enabled) void appWindow.show();
-    else void appWindow.hide();
+    void setOwnVisibility(appWindow, enabled);
   }
 
   $: if (ready && monitorKey !== lastMonitorKey) {

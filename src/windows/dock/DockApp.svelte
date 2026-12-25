@@ -11,6 +11,7 @@
     addShortcut,
     updateShortcut,
     reorderShortcuts,
+    patchClock,
     type Shortcut
   } from '../../lib/stores/settings';
   import { positionDock } from '../../lib/dock/launch';
@@ -20,12 +21,14 @@
     extractAppIcon,
     extractDominantColor
   } from '../../lib/dock/icons';
+  import { syncWidgetWindow } from '../../lib/system/widgetWindow';
   import { applyTheme } from '../../lib/theme/theme';
   import {
     DOCK_DIVIDER_WIDTH,
     RUNNING_APPS_EVENT,
     DOCK_AUTO_HIDE_EVENT,
     DISPLAYS_CHANGED_EVENT,
+    ENABLE_CLOCK_EVENT,
     getDockMetrics
   } from '../../lib/config/paths';
 
@@ -142,6 +145,14 @@
   $: if (ready) {
     void invoke('set_widgets_always_on_top', { enabled: $settings.alwaysOnTop });
   }
+
+  // The dock page is always loaded, so it owns the on-demand widget windows.
+  $: clockEnabled = $settings.clock.enabled;
+  $: searchEnabled = $settings.search.enabled;
+  $: calendarEnabled = $settings.calendar.enabled;
+  $: if (ready) syncWidgetWindow('main', clockEnabled);
+  $: if (ready) syncWidgetWindow('search', searchEnabled);
+  $: if (ready) syncWidgetWindow('calendar', calendarEnabled);
 
   $: if (ready && positionKey !== lastPositionKey) {
     lastPositionKey = positionKey;
@@ -592,6 +603,10 @@
       ).then(syncHitRect);
     });
 
+    const unlistenEnableClock = await listen(ENABLE_CLOCK_EVENT, () => {
+      patchClock({ enabled: true });
+    });
+
     void invoke<RunningAppsSnapshot>('get_running_apps')
       .then(applyRunningSnapshot)
       .catch((error) => console.error('Could not query running apps', error));
@@ -632,6 +647,7 @@
       unlistenRunning();
       unlistenAutoHide();
       unlistenDisplays();
+      unlistenEnableClock();
       rootObserver.disconnect();
       unlistenScale();
     };

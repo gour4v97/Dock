@@ -9,6 +9,7 @@
     getDockMetrics
   } from '../../lib/config/paths';
   import DockItem from '../dock/DockItem.svelte';
+  import WebSearchEditor from './WebSearchEditor.svelte';
   import { launchShortcut } from '../../lib/dock/launch';
   import {
     BRAND_PRESETS,
@@ -591,6 +592,7 @@
     patchSearch(DEFAULT_SETTINGS.search);
     patchWeather(DEFAULT_SETTINGS.weather);
     patchCalendar(DEFAULT_SETTINGS.calendar);
+    patchLauncher({ webSearches: DEFAULT_SETTINGS.launcher.webSearches });
     void applyLauncherHotkey(DEFAULT_SETTINGS.launcher.enabled, DEFAULT_SETTINGS.launcher.hotkey);
   }
 
@@ -2075,6 +2077,8 @@
               {/each}
             </div>
           </div>
+
+          <WebSearchEditor />
 
           <div class="row">
             <div class="label">

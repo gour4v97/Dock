@@ -14,6 +14,7 @@
     placeWindowPhysical,
     resolveMonitor
   } from '../../lib/system/monitors';
+  import { setOwnVisibility } from '../../lib/system/widgetWindow';
   import { applyTheme } from '../../lib/theme/theme';
 
   $: applyTheme($settings);
@@ -50,8 +51,7 @@
   $: days = buildCalendar(viewYear, viewMonth);
 
   $: if (ready) {
-    if (enabled) void appWindow.show();
-    else void appWindow.hide();
+    void setOwnVisibility(appWindow, enabled);
   }
 
   $: if (ready && monitorKey !== lastMonitorKey) {

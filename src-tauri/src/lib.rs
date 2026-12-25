@@ -2,6 +2,7 @@ mod icons;
 mod launcher;
 mod launcher_index;
 mod running;
+mod system;
 mod taskbar;
 mod wallpaper;
 
@@ -17,11 +18,32 @@ use tauri::{
 
 const DOCK_AUTO_HIDE_EVENT: &str = "dock://auto-hide";
 const DISPLAYS_CHANGED_EVENT: &str = "dock://displays-changed";
+const ENABLE_CLOCK_EVENT: &str = "dock://enable-clock";
 
 // The dock window is larger than its rounded bar (for hover-magnify overflow),
 // and DWM Acrylic paints the full HWND rectangle, so keep Acrylic off the dock.
 const WIDGET_WINDOWS: [&str; 3] = ["main", "search", "calendar"];
 const ALL_WIDGET_WINDOWS: [&str; 4] = ["main", "dock", "search", "calendar"];
+
+/// Last look applied to the widget windows, so ones created later can match it.
+struct WidgetAppearance {
+    theme: String,
+    blur: String,
+    always_on_top: bool,
+}
+
+impl Default for WidgetAppearance {
+    fn default() -> Self {
+        Self {
+            theme: "dark".to_string(),
+            blur: "mica".to_string(),
+            always_on_top: false,
+        }
+    }
+}
+
+#[derive(Default)]
+struct WidgetAppearanceState(Mutex<WidgetAppearance>);
 
 #[derive(Clone, Copy)]
 struct LogicalRect {
@@ -63,31 +85,45 @@ fn tint_for(theme: &str) -> (u8, u8, u8, u8) {
     if theme == "light" { (245, 247, 250, 140) } else { (18, 24, 35, 120) }
 }
 
-fn apply_vibrancy_all(app: &tauri::AppHandle, theme: &str, blur: &str) {
+fn apply_vibrancy(window: &tauri::WebviewWindow, theme: &str, blur: &str) {
     #[cfg(target_os = "windows")]
-    for label in WIDGET_WINDOWS {
-        if let Some(window) = app.get_webview_window(label) {
-            let _ = window_vibrancy::clear_vibrancy(&window);
-            match blur {
-                "none" => {}
-                "mica" => {
-                    if window_vibrancy::apply_mica(&window, Some(theme == "dark")).is_err() {
-                        let _ = window_vibrancy::apply_acrylic(&window, Some(tint_for(theme)));
-                    }
+    {
+        let _ = window_vibrancy::clear_vibrancy(window);
+        match blur {
+            "none" => {}
+            "mica" => {
+                if window_vibrancy::apply_mica(window, Some(theme == "dark")).is_err() {
+                    let _ = window_vibrancy::apply_acrylic(window, Some(tint_for(theme)));
                 }
-                _ => {
-                    let _ = window_vibrancy::apply_acrylic(&window, Some(tint_for(theme)));
-                }
+            }
+            _ => {
+                let _ = window_vibrancy::apply_acrylic(window, Some(tint_for(theme)));
             }
         }
     }
     #[cfg(not(target_os = "windows"))]
-    let _ = (app, theme, blur);
+    let _ = (window, theme, blur);
 }
 
 #[tauri::command]
-fn set_vibrancy(app: tauri::AppHandle, theme: String, blur: Option<String>) {
-    apply_vibrancy_all(&app, &theme, blur.as_deref().unwrap_or("mica"));
+fn set_vibrancy(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, WidgetAppearanceState>,
+    theme: String,
+    blur: Option<String>,
+) {
+    let blur = blur.unwrap_or_else(|| "mica".to_string());
+    // Store before applying: a window being created right now either shows up in
+    // this loop or reads the new values in `create_widget_window`.
+    if let Ok(mut guard) = state.0.lock() {
+        guard.theme = theme.clone();
+        guard.blur = blur.clone();
+    }
+    for label in WIDGET_WINDOWS {
+        if let Some(window) = app.get_webview_window(label) {
+            apply_vibrancy(&window, &theme, &blur);
+        }
+    }
 }
 
 #[tauri::command]
@@ -107,37 +143,120 @@ fn is_battery_saver_active() -> bool {
     }
 }
 
-fn apply_always_on_top_all(app: &tauri::AppHandle, enabled: bool) {
-    for label in ALL_WIDGET_WINDOWS {
-        if let Some(window) = app.get_webview_window(label) {
-            let _ = window.set_always_on_top(enabled);
-            #[cfg(target_os = "windows")]
-            if !enabled {
-                if let Ok(raw_hwnd) = window.hwnd() {
-                    use windows_sys::Win32::Foundation::HWND;
-                    use windows_sys::Win32::UI::WindowsAndMessaging::{
-                        SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-                    };
-                    unsafe {
-                        SetWindowPos(
-                            raw_hwnd.0 as HWND,
-                            HWND_BOTTOM,
-                            0,
-                            0,
-                            0,
-                            0,
-                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                        );
-                    }
-                }
+fn apply_always_on_top(window: &tauri::WebviewWindow, enabled: bool) {
+    let _ = window.set_always_on_top(enabled);
+    #[cfg(target_os = "windows")]
+    if !enabled {
+        if let Ok(raw_hwnd) = window.hwnd() {
+            use windows_sys::Win32::Foundation::HWND;
+            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+            };
+            unsafe {
+                SetWindowPos(
+                    raw_hwnd.0 as HWND,
+                    HWND_BOTTOM,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
             }
         }
     }
 }
 
+fn apply_always_on_top_all(app: &tauri::AppHandle, enabled: bool) {
+    for label in ALL_WIDGET_WINDOWS {
+        if let Some(window) = app.get_webview_window(label) {
+            apply_always_on_top(&window, enabled);
+        }
+    }
+}
+
 #[tauri::command]
-fn set_widgets_always_on_top(app: tauri::AppHandle, enabled: bool) {
+fn set_widgets_always_on_top(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, WidgetAppearanceState>,
+    enabled: bool,
+) {
+    if let Ok(mut guard) = state.0.lock() {
+        guard.always_on_top = enabled;
+    }
     apply_always_on_top_all(&app, enabled);
+}
+
+struct WidgetWindowSpec {
+    url: &'static str,
+    title: &'static str,
+    width: f64,
+    height: f64,
+}
+
+/// Initial size only: each widget page sets its saved size and position before showing.
+fn widget_window_spec(label: &str) -> Option<WidgetWindowSpec> {
+    let (url, title, width, height) = match label {
+        "main" => ("index.html", "dock", 340.0, 220.0),
+        "search" => ("search.html", "dock search", 480.0, 96.0),
+        "calendar" => ("calendar.html", "dock calendar", 250.0, 270.0),
+        _ => return None,
+    };
+    Some(WidgetWindowSpec { url, title, width, height })
+}
+
+fn create_widget_window(
+    app: &tauri::AppHandle,
+    label: &str,
+    spec: WidgetWindowSpec,
+) -> Result<(), String> {
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App(spec.url.into()))
+        .title(spec.title)
+        .inner_size(spec.width, spec.height)
+        .position(80.0, 80.0)
+        .decorations(false)
+        .transparent(true)
+        .resizable(false)
+        .shadow(false)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .build()
+        .map_err(|error| format!("Could not create the {label} window: {error}"))?;
+
+    let state = app.state::<WidgetAppearanceState>();
+    let (theme, blur, always_on_top) = {
+        let guard = state.0.lock().map_err(|error| error.to_string())?;
+        (guard.theme.clone(), guard.blur.clone(), guard.always_on_top)
+    };
+    apply_vibrancy(&window, &theme, &blur);
+    apply_always_on_top(&window, always_on_top);
+    Ok(())
+}
+
+/// Creates an enabled widget's window and destroys a disabled one's, so a widget
+/// that is off costs no WebView2 renderer. The dock page sends one call at a time
+/// per widget. Must stay `async`: building a window in a blocking command
+/// deadlocks on Windows.
+#[tauri::command(async)]
+fn sync_widget_window(app: tauri::AppHandle, label: String, enabled: bool) -> Result<(), String> {
+    let spec = widget_window_spec(&label).ok_or_else(|| format!("Unknown widget: {label}"))?;
+    match (app.get_webview_window(&label), enabled) {
+        (None, true) => create_widget_window(&app, &label, spec),
+        (Some(window), false) => {
+            window.destroy().map_err(|error| error.to_string())?;
+            // The label is freed by the event loop; wait for it so that turning the
+            // widget straight back on creates a new window.
+            for _ in 0..80 {
+                if app.get_webview_window(&label).is_none() {
+                    return Ok(());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            Err(format!("The {label} window did not close"))
+        }
+        _ => Ok(()),
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -752,6 +871,7 @@ pub fn run() {
             open_settings(app);
         }))
         .manage(DockRegion::default())
+        .manage(WidgetAppearanceState::default())
         .manage(launcher::LauncherState::default())
         .manage(launcher_index::LauncherIndexState::default())
         .manage(taskbar::TaskbarState::default())
@@ -809,6 +929,10 @@ pub fn run() {
             running::get_running_apps,
             running::resolve_shortcut_exe_hints,
             running::toggle_window_focus,
+            running::focus_window,
+            launcher_index::list_open_windows,
+            system::run_system_command,
+            system::empty_recycle_bin,
             wallpaper::sample_wallpaper_accent,
             wallpaper::set_desktop_wallpaper_from_file,
             wallpaper::set_desktop_wallpaper_from_url,
@@ -817,6 +941,7 @@ pub fn run() {
             set_vibrancy,
             is_battery_saver_active,
             set_widgets_always_on_top,
+            sync_widget_window,
             set_dock_hit_rect,
             set_dock_hovered,
             set_dock_auto_hide,
@@ -860,8 +985,6 @@ pub fn run() {
                 ],
             )?;
 
-            // Mica backdrop on widget windows by default (far lighter than Acrylic on Win11).
-            apply_vibrancy_all(app.handle(), "dark", "mica");
             apply_always_on_top_all(app.handle(), false);
             launcher::init_launcher(app.handle());
             launcher_index::init_index(app.handle());
@@ -883,6 +1006,10 @@ pub fn run() {
                         if let Some(window) = app.get_webview_window("main") {
                             let _ = window.show();
                             let _ = window.set_focus();
+                        } else {
+                            // Clock is disabled, so its window doesn't exist: the dock page
+                            // turns the setting on, which creates it.
+                            let _ = app.emit(ENABLE_CLOCK_EVENT, ());
                         }
                     }
                     "hide" => {
@@ -915,4 +1042,31 @@ pub fn run() {
                 taskbar::restore_taskbar_if_modified(app_handle);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{widget_window_spec, WIDGET_WINDOWS};
+
+    #[test]
+    fn every_widget_window_has_a_spec() {
+        for label in WIDGET_WINDOWS {
+            assert!(widget_window_spec(label).is_some(), "{label}");
+        }
+        assert!(widget_window_spec("dock").is_none());
+        assert!(widget_window_spec("settings").is_none());
+    }
+
+    #[test]
+    fn only_the_dock_window_is_created_at_startup() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let labels: Vec<_> = conf["app"]["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|window| window["label"].as_str().unwrap())
+            .collect();
+        assert_eq!(labels, ["dock"]);
+    }
 }
