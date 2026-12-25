@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { settings, patchLauncher } from '../../lib/stores/settings';
+  import { settings, patchLauncher } from '../../../lib/stores/settings';
   import {
     DEFAULT_WEB_SEARCHES,
     webSearchProblem,
     type WebSearch
-  } from '../../lib/launcher/webSearch';
+  } from '../../../lib/launcher/webSearch';
 
   let draft: WebSearch = { prefix: '', name: '', url: '' };
   let editing: string | null = null; // prefix of the entry being edited

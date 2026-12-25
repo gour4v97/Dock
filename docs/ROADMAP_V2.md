@@ -18,7 +18,6 @@ Performance and the launcher core are done; measurements are in [PERF_LOG.md](PE
 
 ## App
 
-- Split `SettingsApp.svelte` into per-page components with shared form controls; no behaviour change.
 - Shared design tokens (spacing, radius, type scale, motion, focus ring) across dock, widgets, launcher, and settings; visible keyboard focus; respect reduce-motion and high contrast.
 - Startup options: start minimised to tray, show settings on first run only, close button hides to tray.
 - Settings safety: `schemaVersion` with migrations, per-key fallback to defaults, automatic `settings.bak`, reset buttons.
