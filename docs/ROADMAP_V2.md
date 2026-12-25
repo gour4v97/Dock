@@ -19,7 +19,6 @@ Performance and the launcher core are done; measurements are in [PERF_LOG.md](PE
 ## App
 
 - Signed updates: the About page and the release job are ready. Still to do by the owner: create the signing key and publish the first release, see [RELEASING.md](RELEASING.md).
-- Short GIF of the launcher for the README, plus a shortcuts table.
 
 ## Later, maybe
 

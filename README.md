@@ -6,20 +6,48 @@ Open work: [docs/ROADMAP_V2.md](docs/ROADMAP_V2.md). Performance measurements: [
 
 ## Screenshots
 
-![Dock Studio on a dark desktop](docs/screenshots/dock-dark.png)
+![The launcher finding an app, doing maths, searching YouTube, pinning an app and asking before a restart](docs/screenshots/launcher.gif)
 
-![Dock Studio in the Daylight preset](docs/screenshots/dock-light.png)
+![Dock Studio on a dark desktop](docs/screenshots/dock-dark.webp)
 
-![Settings](docs/screenshots/settings.png)
+![Dock Studio in the Daylight preset](docs/screenshots/dock-light.webp)
+
+![Settings](docs/screenshots/settings.webp)
+
+These show the app's own pages with sample apps and weather, arranged over a plain background.
 
 ## Features
 
 - **Floating dock** — frosted-glass bar with real Windows icons extracted from `.exe`/`.lnk` files, cached favicons for web links, four icon shapes and eight icon styles, spring-wave magnification, drag-to-reorder, running-app dots, and auto-hide when a window is maximised.
 - **Widgets** — clock with live Open-Meteo weather, monthly calendar, and a floating search bar, each toggleable from Settings.
-- **Launcher** — global-hotkey window over an installed-apps index, fuzzy matching ranked by frecency, keyboard-first. It also does maths (`= 2*(3+4)`), web searches (`g`, `yt`, `gh`, `w`, editable in Settings), system commands (lock, sleep, restart, shut down, empty Recycle Bin), dock actions (`add chrome`, `remove youtube`, theme presets) and switching to open windows.
+- **Launcher** — global-hotkey window over an installed-apps index, fuzzy matching ranked by frecency, keyboard-first. It also does maths, web searches (editable in Settings), system commands, dock actions and switching to open windows; see [Launcher shortcuts](#launcher-shortcuts).
 - **Themes** — six presets (Night Street, Neon, Studio, Mint Terminal, Daylight, Paper) plus an accent sampled from your wallpaper.
 - **Windows integration** — multi-monitor and mixed-DPI aware, launch on login, optional taskbar auto-hide, experimental AppBar mode.
 - **Setup** — first-run onboarding wizard, JSON backup/restore, NSIS installer with auto-updater.
+
+## Launcher shortcuts
+
+Press **Alt+Space** to open or close the launcher. You can change the keys in **Settings → System**.
+
+| Key | What it does |
+| --- | --- |
+| `↑` `↓` `Home` `End` | Move through the results |
+| `Enter` | Open the selected result, or search Google when nothing matches |
+| `Alt+1` to `Alt+8` | Open that result directly |
+| `Ctrl+Enter` | Run the app as administrator |
+| `Shift+Enter` | Show the app's file in Explorer |
+| `Tab` | Complete the name |
+| `Esc` | Clear the text, then close |
+
+| Type | To |
+| --- | --- |
+| `= 2*(3+4)` | Calculate; `Enter` copies the result |
+| `g`, `yt`, `gh` or `w`, then some text | Search Google, YouTube, GitHub or Wikipedia |
+| `github.com` | Open a web address |
+| `add chrome`, `remove youtube` | Pin an app to the dock, or unpin a shortcut |
+| Part of an open window's title | Switch to that window |
+| `lock`, `sleep`, `restart`, `shut down`, `empty recycle bin` | Run a system command; the last three ask for a second `Enter` |
+| `neon`, `daylight` or another preset | Change the theme |
 
 ## Install
 
@@ -34,6 +62,6 @@ pnpm tauri dev
 
 To build the NSIS installer locally: `pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'`. Publishing a signed release: [docs/RELEASING.md](docs/RELEASING.md).
 
-Settings live in `$APPCONFIG/dock/settings.json` and can be exported or restored from **Settings → Backup & restore**. Before upgrading or repairing the file Dock Studio keeps the original next to it as `settings.bak`; to go back to it, rename it to end in `.json` and restore it from there.
+Settings live in `$APPCONFIG/dock/settings.json` and can be exported or restored from **Settings → System → Backup & restore**. Before upgrading or repairing the file Dock Studio keeps the original next to it as `settings.bak`; to go back to it, rename it to end in `.json` and restore it from there.
 
 Errors are logged in `$APPCONFIG/logs`, without file paths, links or names. **Settings → About** opens that folder and copies a short report to paste into an issue.
