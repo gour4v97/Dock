@@ -10,6 +10,7 @@ import { emit, listen } from '@tauri-apps/api/event';
 import { CONFIG_DIR, SETTINGS_FILE, SETTINGS_CHANGED_EVENT } from '../config/paths';
 import { DEFAULT_SHORTCUTS } from '../dock/defaults';
 import { faviconUrlFor } from '../dock/icons';
+import { mergeRemote } from './mergeRemote';
 
 export type ShortcutKind = 'url' | 'app';
 export type IconShape = 'rounded' | 'squircle' | 'circle' | 'sharp';
@@ -214,6 +215,23 @@ export async function initSettings() {
   if (loaded) return;
   loaded = true;
 
+  // Listen before reading the file: this window may be created while the user is
+  // changing settings, and an event is always at least as new as the file.
+  let base: Settings | undefined;
+  let early: Settings | undefined;
+  await listen<Settings>(SETTINGS_CHANGED_EVENT, (event) => {
+    const remote = mergeSettings(event.payload);
+    if (!base) {
+      early = remote;
+      return;
+    }
+    const next = mergeRemote(base, get(settings), remote);
+    base = remote;
+    isApplyingRemote = true;
+    settings.set(next);
+    isApplyingRemote = false;
+  });
+
   try {
     const hasFile = await exists(SETTINGS_FILE, { baseDir: BaseDirectory.AppConfig });
     if (hasFile) {
@@ -230,20 +248,23 @@ export async function initSettings() {
     console.error('Failed to load settings', error);
   }
 
-  settings.subscribe((value) => {
-    if (!loaded || isApplyingRemote) return;
+  if (early) settings.set(early);
+  base = get(settings);
+
+  let subscribed = false;
+  settings.subscribe(() => {
+    // subscribe() calls back at once; saving that would send this window's
+    // just-loaded copy over a newer change from another window.
+    if (!subscribed || isApplyingRemote) return;
     if (saveTimer) window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => {
-      void writeToDisk(value);
-      void emit(SETTINGS_CHANGED_EVENT, value);
+      const value = get(settings);
+      base = value;
+      // Write first, so a window that misses the event finds it in the file.
+      void writeToDisk(value).then(() => emit(SETTINGS_CHANGED_EVENT, value));
     }, 120);
   });
-
-  await listen<Settings>(SETTINGS_CHANGED_EVENT, (event) => {
-    isApplyingRemote = true;
-    settings.set(mergeSettings(event.payload));
-    isApplyingRemote = false;
-  });
+  subscribed = true;
 }
 
 export function exportSettingsJson(): string {

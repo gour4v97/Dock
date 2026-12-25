@@ -4,7 +4,7 @@ Performance and the launcher core are done; measurements are in [PERF_LOG.md](PE
 
 ## Performance
 
-- Create the calendar and search windows on demand instead of at startup, so disabled widgets cost no WebView2 process.
+- On-demand widget windows: the clock, calendar and search windows now exist only while enabled. Still to do on Windows: toggle each widget, then record RAM and WebView2 process count (dock only, and all widgets on) in PERF_LOG.md.
 - Running-apps poll: emit only when the set changes, cache exe path lookups, slow down when the dock is hidden or the screen is locked.
 - WebView2 tuning: test `additionalBrowserArgs` per window, keep only what measurably helps; final measurements on an installed release build, not `tauri dev`.
 
