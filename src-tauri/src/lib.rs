@@ -1048,6 +1048,17 @@ pub fn run() {
 mod tests {
     use super::{widget_window_spec, WIDGET_WINDOWS};
 
+    // The settings store saves through the fs plugin, and `fs:default` only reads.
+    #[test]
+    fn capability_allows_saving_settings() {
+        let capability: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        let permissions = capability["permissions"].as_array().unwrap();
+        for needed in ["fs:allow-write-text-file", "fs:allow-rename"] {
+            assert!(permissions.iter().any(|p| p == needed), "{needed}");
+        }
+    }
+
     #[test]
     fn every_widget_window_has_a_spec() {
         for label in WIDGET_WINDOWS {
