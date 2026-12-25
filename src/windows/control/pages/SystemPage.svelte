@@ -6,18 +6,10 @@
   import StatusText from '../../../lib/ui/StatusText.svelte';
   import Toggle from '../../../lib/ui/Toggle.svelte';
   import LauncherSettings from '../components/LauncherSettings.svelte';
-  import { appVersion, openOnboarding, quitApp } from '../state/app';
+  import { openOnboarding, quitApp } from '../state/app';
   import { backupFailed, backupStatus, exportBackup, importBackup } from '../state/backup';
   import { resetEverything } from '../state/reset';
   import { autostart, autostartBusy, autostartError, toggleAutostart } from '../state/startup';
-  import {
-    availableUpdate,
-    checking,
-    checkUpdates,
-    installing,
-    installUpdate,
-    updateStatus
-  } from '../state/updates';
 </script>
 
 <SectionCard>
@@ -79,22 +71,6 @@
       <Button grow on:click={importBackup}>Import JSON…</Button>
     </div>
     <StatusText text={$backupStatus} error={$backupFailed} />
-  </SettingRow>
-
-  <SettingRow
-    title="Updates"
-    sub={$updateStatus ||
-      ($appVersion ? `Current version v${$appVersion}` : 'Check GitHub releases for updates')}
-  >
-    {#if $availableUpdate}
-      <Button variant="primary" size="md" disabled={$installing} on:click={installUpdate}>
-        {$installing ? 'Installing…' : 'Install update'}
-      </Button>
-    {:else}
-      <Button size="md" disabled={$checking} on:click={checkUpdates}>
-        {$checking ? 'Checking…' : 'Check for updates'}
-      </Button>
-    {/if}
   </SettingRow>
 </SectionCard>
 

@@ -5,5 +5,6 @@ export const NAV_ITEMS: { id: SectionId; label: string; subtitle: string }[] = [
   { id: 'dock', label: 'Dock & Apps', subtitle: 'Shortcuts, icon styles, shapes & bar behaviour' },
   { id: 'widgets', label: 'Widgets', subtitle: 'Widget sizes, surface designs, clock, weather & displays' },
   { id: 'appearance', label: 'Themes & Wallpaper', subtitle: 'Presets, surface, accent & anime wallpapers' },
-  { id: 'system', label: 'System', subtitle: 'Windows startup, layer behaviour, backup & updates' }
+  { id: 'system', label: 'System', subtitle: 'Windows startup, layer behaviour & backup' },
+  { id: 'about', label: 'About', subtitle: 'Version, updates & links' }
 ];

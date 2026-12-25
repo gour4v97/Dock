@@ -5,7 +5,7 @@ import { getMonitorOptions, type MonitorOption } from '../../../lib/system/monit
 // Page state lives in these modules, not in the page components, so that it is
 // still there after switching to another section and back.
 
-export type SectionId = 'overview' | 'dock' | 'widgets' | 'appearance' | 'system';
+export type SectionId = 'overview' | 'dock' | 'widgets' | 'appearance' | 'system' | 'about';
 
 export const activeSection = writable<SectionId>('overview');
 export const appVersion = writable('');

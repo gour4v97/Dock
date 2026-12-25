@@ -33,6 +33,6 @@ pnpm tauri icon src-tauri/icons/icon.svg   # generates the app icons once
 pnpm tauri dev
 ```
 
-To build the NSIS installer locally: `pnpm tauri build`.
+To build the NSIS installer locally: `pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'`. Publishing a signed release: [docs/RELEASING.md](docs/RELEASING.md).
 
 Settings live in `$APPCONFIG/dock/settings.json` and can be exported or restored from **Settings → Backup & restore**. Before upgrading or repairing the file Dock keeps the original next to it as `settings.bak`; to go back to it, rename it to end in `.json` and restore it from there.

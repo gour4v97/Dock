@@ -1,0 +1,13 @@
+# Changelog
+
+Each version's section is shown on the About page, on its GitHub release and in the update prompt.
+Use plain text: paragraphs, `### headings` and `- ` bullets.
+
+## 0.1.0
+
+First version.
+
+- Floating dock with your apps and links, running-app dots and auto-hide.
+- Clock with weather, calendar and search widgets.
+- Launcher on Alt+Space: apps, open windows, maths, web searches and system commands.
+- Six theme presets, and an accent colour taken from your wallpaper.

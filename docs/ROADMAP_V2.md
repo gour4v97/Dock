@@ -18,7 +18,7 @@ Performance and the launcher core are done; measurements are in [PERF_LOG.md](PE
 
 ## App
 
-- Signed updates: generate the updater signing key (the `pubkey` in `tauri.conf.json` is still empty), publish `latest.json` on release, About page with version and update check.
+- Signed updates: the About page and the release job are ready. Still to do by the owner: create the signing key and publish the first release, see [RELEASING.md](RELEASING.md).
 - Installer: Start Menu shortcut, committed app icons, uninstaller that restores the taskbar and removes autostart. Decide the product name (`productName` is still lowercase `dock`).
 - Diagnostics: rolling log file, "Open logs folder" and "Copy diagnostics" in About, panic hook that logs and restores the taskbar.
 - Short GIF of the launcher for the README, plus a shortcuts table.

@@ -46,6 +46,11 @@
               <circle cx="12" cy="12" r="9" />
               <path d="M12 3a9 9 0 0 0 0 18 2 2 0 0 0 2-2v-1a2 2 0 0 1 2-2h2a3 3 0 0 0 3-3A9 9 0 0 0 12 3Z" />
             </svg>
+          {:else if item.id === 'about'}
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v5M12 8v.01" />
+            </svg>
           {:else}
             <svg viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="3" />

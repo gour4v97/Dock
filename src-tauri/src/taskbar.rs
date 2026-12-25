@@ -85,7 +85,7 @@ pub fn set_taskbar_auto_hide(
     Ok(())
 }
 
-pub fn restore_taskbar_if_modified(app: &tauri::AppHandle) {
+fn restore_taskbar_if_modified(app: &tauri::AppHandle) {
     let Some(state) = app.try_state::<TaskbarState>() else {
         return;
     };
@@ -94,6 +94,18 @@ pub fn restore_taskbar_if_modified(app: &tauri::AppHandle) {
             let _ = read_and_set_autohide(Some(prev));
         }
     };
+}
+
+/// Undo everything Dock changed about the taskbar. Run this before the process ends.
+pub fn release(app: &tauri::AppHandle) {
+    remove_appbar_if_registered(app);
+    restore_taskbar_if_modified(app);
+}
+
+/// The updater ends the process without `RunEvent::Exit`, so the page calls this first.
+#[tauri::command]
+pub fn release_taskbar(app: tauri::AppHandle) {
+    release(&app);
 }
 
 #[cfg(target_os = "windows")]
@@ -201,7 +213,7 @@ pub fn set_dock_appbar(
     Err("AppBar mode is only supported on Windows".to_string())
 }
 
-pub fn remove_appbar_if_registered(app: &tauri::AppHandle) {
+fn remove_appbar_if_registered(app: &tauri::AppHandle) {
     let Some(state) = app.try_state::<AppBarState>() else {
         return;
     };

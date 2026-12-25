@@ -964,6 +964,7 @@ pub fn run() {
             wallpaper::set_desktop_wallpaper_from_url,
             taskbar::set_taskbar_auto_hide,
             taskbar::set_dock_appbar,
+            taskbar::release_taskbar,
             set_vibrancy,
             is_battery_saver_active,
             set_widgets_always_on_top,
@@ -1076,8 +1077,7 @@ pub fn run() {
     app.manage(startup::open_settings_at_start(&app));
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
-            taskbar::remove_appbar_if_registered(app_handle);
-            taskbar::restore_taskbar_if_modified(app_handle);
+            taskbar::release(app_handle);
         }
     });
 }

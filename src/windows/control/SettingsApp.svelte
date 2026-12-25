@@ -16,6 +16,7 @@
   import ShortcutEditor from './components/ShortcutEditor.svelte';
   import Sidebar from './components/Sidebar.svelte';
   import { NAV_ITEMS } from './nav';
+  import AboutPage from './pages/AboutPage.svelte';
   import AppearancePage from './pages/AppearancePage.svelte';
   import DockPage from './pages/DockPage.svelte';
   import OverviewPage from './pages/OverviewPage.svelte';
@@ -39,7 +40,8 @@
     dock: DockPage,
     widgets: WidgetsPage,
     appearance: AppearancePage,
-    system: SystemPage
+    system: SystemPage,
+    about: AboutPage
   };
 
   let ready = false;
