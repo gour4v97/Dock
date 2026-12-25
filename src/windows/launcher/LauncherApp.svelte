@@ -242,7 +242,16 @@
 
   async function openItemLocation(item: LauncherItem) {
     if (item.kind === 'action') {
-      showHint("This result doesn't have a file location");
+      if (!item.openLocation) {
+        showHint("This result doesn't have a file location");
+        return;
+      }
+      try {
+        await item.openLocation();
+        closeLauncher();
+      } catch (error) {
+        showHint(typeof error === 'string' ? error : 'Could not open file location');
+      }
       return;
     }
     if (item.kind === 'uwp') {
@@ -427,8 +436,8 @@
         aria-expanded={results.length > 0}
         aria-controls="launcher-results"
         aria-activedescendant={activeOptionId}
-        placeholder="Search apps, web, or enter URL…"
-        aria-label="Search apps, web and commands"
+        placeholder="Search apps, files, web, or enter URL…"
+        aria-label="Search apps, files, web and commands"
         autocomplete="off"
         spellcheck="false"
       />
@@ -494,7 +503,7 @@
           </div>
         {:else}
           <div class="empty-state" role="status">
-            <span class="empty-title">No apps found</span>
+            <span class="empty-title">Nothing found</span>
             <span class="empty-sub">Press Enter to search Google or open URL</span>
           </div>
         {/if}

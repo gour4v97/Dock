@@ -105,6 +105,9 @@ export type Settings = {
     enabled: boolean;
     hotkey: string;
     webSearches: WebSearch[];
+    fileSearch: boolean;
+    fileFolders: string[]; // besides Desktop, Documents and Downloads
+    useEverything: boolean;
   };
 };
 
@@ -157,7 +160,14 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   weather: { enabled: true, city: 'New Delhi', unit: 'celsius' },
   calendar: { enabled: true, monitorKey: 'primary', size: 'medium', x: null, y: null },
-  launcher: { enabled: true, hotkey: 'Alt+Space', webSearches: DEFAULT_WEB_SEARCHES }
+  launcher: {
+    enabled: true,
+    hotkey: 'Alt+Space',
+    webSearches: DEFAULT_WEB_SEARCHES,
+    fileSearch: true,
+    fileFolders: [],
+    useEverything: true
+  }
 };
 
 export const settings = writable<Settings>(DEFAULT_SETTINGS);

@@ -21,6 +21,8 @@ function enabledFeatures(s: Settings, launchOnLogin: boolean): string {
     [s.search.enabled, 'search'],
     [s.calendar.enabled, 'calendar'],
     [s.launcher.enabled, 'launcher'],
+    [s.launcher.fileSearch, 'file search'],
+    [s.launcher.useEverything, 'use Everything'],
     [s.alwaysOnTop, 'float above apps'],
     [s.performanceMode, 'performance mode'],
     [launchOnLogin, 'launch on login'],

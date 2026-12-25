@@ -20,7 +20,7 @@ These show the app's own pages with sample apps and weather, arranged over a pla
 
 - **Floating dock** — frosted-glass bar with real Windows icons extracted from `.exe`/`.lnk` files, cached favicons for web links, four icon shapes and eight icon styles, spring-wave magnification, drag-to-reorder, running-app dots, and auto-hide when a window is maximised.
 - **Widgets** — clock with live Open-Meteo weather, monthly calendar, and a floating search bar, each toggleable from Settings.
-- **Launcher** — global-hotkey window over an installed-apps index, fuzzy matching ranked by frecency, keyboard-first. It also does maths, web searches (editable in Settings), system commands, dock actions and switching to open windows; see [Launcher shortcuts](#launcher-shortcuts).
+- **Launcher** — global-hotkey window over an installed-apps index, fuzzy matching ranked by frecency, keyboard-first. It also finds files by name in Desktop, Documents, Downloads and folders you add, or on every drive when [Everything](https://www.voidtools.com/) is running. Maths, web searches (editable in Settings), system commands, dock actions and switching to open windows work too; see [Launcher shortcuts](#launcher-shortcuts).
 - **Themes** — six presets (Night Street, Neon, Studio, Mint Terminal, Daylight, Paper) plus an accent sampled from your wallpaper.
 - **Windows integration** — multi-monitor and mixed-DPI aware, launch on login, optional taskbar auto-hide, experimental AppBar mode.
 - **Setup** — first-run onboarding wizard, JSON backup/restore, NSIS installer with auto-updater.
@@ -35,7 +35,7 @@ Press **Alt+Space** to open or close the launcher. You can change the keys in **
 | `Enter` | Open the selected result, or search Google when nothing matches |
 | `Alt+1` to `Alt+8` | Open that result directly |
 | `Ctrl+Enter` | Run the app as administrator |
-| `Shift+Enter` | Show the app's file in Explorer |
+| `Shift+Enter` | Show the app or file in Explorer |
 | `Tab` | Complete the name |
 | `Esc` | Clear the text, then close |
 
@@ -45,6 +45,7 @@ Press **Alt+Space** to open or close the launcher. You can change the keys in **
 | `g`, `yt`, `gh` or `w`, then some text | Search Google, YouTube, GitHub or Wikipedia |
 | `github.com` | Open a web address |
 | `add chrome`, `remove youtube` | Pin an app to the dock, or unpin a shortcut |
+| Part of a file or folder name | Open it |
 | Part of an open window's title | Switch to that window |
 | `lock`, `sleep`, `restart`, `shut down`, `empty recycle bin` | Run a system command; the last three ask for a second `Enter` |
 | `neon`, `daylight` or another preset | Change the theme |

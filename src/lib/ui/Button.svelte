@@ -9,9 +9,11 @@
   export let grow = false;
   export let danger = false;
   export let disabled = false;
+  /** For screen readers, when the text alone doesn't say what the button acts on. */
+  export let label: string | undefined = undefined;
 </script>
 
-<button class="{variant} {size}" class:grow class:danger {disabled} on:click><slot /></button>
+<button class="{variant} {size}" class:grow class:danger {disabled} aria-label={label} on:click><slot /></button>
 
 <style>
   .primary {

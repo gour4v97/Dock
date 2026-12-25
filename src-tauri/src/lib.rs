@@ -1,4 +1,6 @@
 mod diagnostics;
+mod everything;
+mod files;
 mod icons;
 mod launcher;
 mod launcher_index;
@@ -918,6 +920,7 @@ pub fn run() {
         .manage(startup::CloseBehaviourState::default())
         .manage(launcher::LauncherState::default())
         .manage(launcher_index::LauncherIndexState::default())
+        .manage(files::FileSearchState::default())
         .manage(taskbar::TaskbarState::default())
         .manage(taskbar::AppBarState::default())
         .register_uri_scheme_protocol("dockicon", |ctx, request| {
@@ -1004,6 +1007,8 @@ pub fn run() {
             launcher_index::set_launcher_usage_tracking,
             launcher_index::clear_launcher_usage,
             launcher_index::get_launcher_index_stats,
+            files::refresh_file_search,
+            files::search_files,
             diagnostics::log_problem,
             diagnostics::open_logs_folder,
             diagnostics::get_diagnostics,

@@ -13,13 +13,16 @@ import {
 } from '../../../lib/stores/settings';
 import { NAV_ITEMS } from '../nav';
 import type { SectionId } from './app';
+import { changeFileSearch } from './fileSearch';
 import { applyLauncherHotkey, toggleUsageTracking } from './launcher';
 
 const D = DEFAULT_SETTINGS;
 
-// These two also live in the backend, so changing the stored value isn't enough.
+// These also live in the backend, so changing the stored value isn't enough.
 function resetLauncher() {
-  patchLauncher({ webSearches: D.launcher.webSearches });
+  const { webSearches, fileSearch, fileFolders, useEverything } = D.launcher;
+  patchLauncher({ webSearches });
+  changeFileSearch({ fileSearch, fileFolders, useEverything });
   void toggleUsageTracking(D.launcherUsageTracking);
   void applyLauncherHotkey(D.launcher.enabled, D.launcher.hotkey);
 }
@@ -61,7 +64,7 @@ const PAGE_RESETS: Partial<Record<SectionId, { message: string; run: () => void 
   },
   system: {
     message:
-      'Launcher hotkey, web searches, usage tracking, tray options and window layering go back to their defaults. Launch on login stays as it is.',
+      'Launcher hotkey, web searches, file search, usage tracking, tray options and window layering go back to their defaults. Launch on login stays as it is.',
     run: () => {
       patchSettings({
         alwaysOnTop: D.alwaysOnTop,

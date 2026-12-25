@@ -10,11 +10,13 @@ export type ActionItem = {
   glyph: string;
   iconKey: string | null;
   matchIndices: number[];
-  /** `top` results go above the apps, the others below them. */
-  placement: 'top' | 'bottom';
+  /** `top` results go above the apps, `bottom` ones below them, and `last` ones after those. */
+  placement: 'top' | 'bottom' | 'last';
   /** When set, the first Enter only shows this text and a second one runs the action. */
   confirm?: string;
   run: () => Promise<ActionResult>;
+  /** Shows the result in Explorer, for results that are files. */
+  openLocation?: () => Promise<void>;
 };
 
 export type Provider = {

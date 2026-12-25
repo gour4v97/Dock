@@ -107,7 +107,10 @@ const GROUPS = {
   launcher: {
     enabled: bool,
     hotkey: filled,
-    webSearches: Array.isArray
+    webSearches: Array.isArray,
+    fileSearch: bool,
+    fileFolders: (v) => Array.isArray(v) && v.every(filled) && new Set(v).size === v.length,
+    useEverything: bool
   } satisfies Checks<Settings['launcher']>
 };
 
