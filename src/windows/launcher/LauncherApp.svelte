@@ -11,6 +11,7 @@
     refreshProviders,
     searchActions
   } from '../../lib/launcher/providers';
+  import { clearClipboardHistory, isClipQuery } from '../../lib/launcher/providers/clipboard';
   import { settings, initSettings } from '../../lib/stores/settings';
   import { LAUNCHER_OPENED_EVENT } from '../../lib/config/paths';
   import { applyTheme } from '../../lib/theme/theme';
@@ -53,6 +54,7 @@
   let runningAction = false;
 
   $: hasQuery = query.trim().length > 0;
+  $: clipView = isClipQuery(query);
   $: showEmptyState = hasQuery && results.length === 0;
   $: showPanel = results.length > 0 || showEmptyState;
   $: activeItem = results[selectedIndex] ?? null;
@@ -162,7 +164,8 @@
         });
     const [apps, actions] = await Promise.all([searchApps, searchActions(value)]);
     if (seq !== searchSeq) return;
-    results = mergeResults(apps, actions);
+    // The whole clipboard history can be scrolled through.
+    results = isClipQuery(value) ? actions : mergeResults(apps, actions);
     selectedIndex = 0;
     armedId = null;
     await syncWindowHeight(results.length, value.trim().length > 0 && results.length === 0);
@@ -270,6 +273,16 @@
     }
   }
 
+  async function clearClips() {
+    try {
+      await clearClipboardHistory();
+      setQuery('clip ');
+      showHint('Clipboard history cleared');
+    } catch (error) {
+      showHint(typeof error === 'string' ? error : 'Could not clear clipboard history');
+    }
+  }
+
   async function openFallbackSearch() {
     const value = query.trim();
     if (!value) {
@@ -296,7 +309,8 @@
         return;
       }
     }
-    await openFallbackSearch();
+    // What someone looks for in their clipboard is not for a search engine.
+    if (!clipView) await openFallbackSearch();
   }
 
   function onInput() {
@@ -307,11 +321,19 @@
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (query.length > 0) {
-        setQuery('');
+      if (clipView && !query.slice('clip '.length).trim()) {
+        closeLauncher();
+      } else if (query.length > 0) {
+        setQuery(clipView ? 'clip ' : '');
       } else {
         closeLauncher();
       }
+      return;
+    }
+
+    if (clipView && event.key === 'Delete' && event.ctrlKey && event.shiftKey) {
+      event.preventDefault();
+      if (!event.repeat) void clearClips();
       return;
     }
 
@@ -357,7 +379,7 @@
     if (event.key === 'Tab' && results.length > 0) {
       event.preventDefault();
       const picked = results[selectedIndex] ?? results[0];
-      if (picked) {
+      if (picked && !clipView) {
         setQuery(picked.name);
       }
       return;
@@ -398,14 +420,14 @@
       await runSearch('');
       await tick();
       focusInput(true);
-      unlistenOpened = await listen(LAUNCHER_OPENED_EVENT, async () => {
-        query = '';
+      unlistenOpened = await listen<string>(LAUNCHER_OPENED_EVENT, async (event) => {
+        query = event.payload;
         clearHint();
         openAnimToggle = !openAnimToggle;
         void refreshProviders();
-        await runSearch('');
+        await runSearch(query);
         await tick();
-        focusInput(true);
+        focusInput(!query);
       });
     })();
 
@@ -497,20 +519,31 @@
                   <span class="item-sub">{formatSubtitle(item)}</span>
                 </span>
 
-                <kbd class="num-badge" aria-label={`Alt+${index + 1}`}>{index + 1}</kbd>
+                {#if index < 8}
+                  <kbd class="num-badge" aria-label={`Alt+${index + 1}`}>{index + 1}</kbd>
+                {/if}
               </button>
             {/each}
           </div>
         {:else}
           <div class="empty-state" role="status">
-            <span class="empty-title">Nothing found</span>
-            <span class="empty-sub">Press Enter to search Google or open URL</span>
+            {#if clipView}
+              <span class="empty-title">Nothing here</span>
+              <span class="empty-sub">Text you copy from now on shows up here</span>
+            {:else}
+              <span class="empty-title">Nothing found</span>
+              <span class="empty-sub">Press Enter to search Google or open URL</span>
+            {/if}
           </div>
         {/if}
 
         <footer class="footer" aria-live="polite">
           {#if hintMessage}
             <span class="hint-toast">{hintMessage}</span>
+          {:else if clipView}
+            <span class="shortcut"><kbd>↵</kbd> Paste</span>
+            <span class="shortcut"><kbd>Ctrl+Shift+Del</kbd> Clear history</span>
+            <span class="shortcut"><kbd>Esc</kbd> {query.slice(5).trim() ? 'Clear' : 'Close'}</span>
           {:else}
             <span class="shortcut"><kbd>↵</kbd> Open</span>
             <span class="shortcut"><kbd>Ctrl+↵</kbd> Admin</span>

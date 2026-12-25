@@ -23,6 +23,7 @@ function enabledFeatures(s: Settings, launchOnLogin: boolean): string {
     [s.launcher.enabled, 'launcher'],
     [s.launcher.fileSearch, 'file search'],
     [s.launcher.useEverything, 'use Everything'],
+    [s.launcher.clipboardHistory, 'clipboard history'],
     [s.alwaysOnTop, 'float above apps'],
     [s.performanceMode, 'performance mode'],
     [launchOnLogin, 'launch on login'],

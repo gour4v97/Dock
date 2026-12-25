@@ -234,7 +234,7 @@ fn rank(name_lower: &str, query: &str, words: &[&str]) -> Option<u32> {
 }
 
 /// Positions of the characters to highlight.
-fn highlight(name: &str, words: &[&str]) -> Vec<usize> {
+pub fn highlight(name: &str, words: &[&str]) -> Vec<usize> {
     let lower = name.to_lowercase();
     if lower.chars().count() != name.chars().count() {
         return Vec::new();

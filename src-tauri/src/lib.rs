@@ -1,3 +1,6 @@
+mod clipboard;
+#[cfg(target_os = "windows")]
+mod clipboard_win;
 mod diagnostics;
 mod everything;
 mod files;
@@ -921,6 +924,7 @@ pub fn run() {
         .manage(launcher::LauncherState::default())
         .manage(launcher_index::LauncherIndexState::default())
         .manage(files::FileSearchState::default())
+        .manage(clipboard::ClipboardState::default())
         .manage(taskbar::TaskbarState::default())
         .manage(taskbar::AppBarState::default())
         .register_uri_scheme_protocol("dockicon", |ctx, request| {
@@ -1009,6 +1013,10 @@ pub fn run() {
             launcher_index::get_launcher_index_stats,
             files::refresh_file_search,
             files::search_files,
+            clipboard::set_clipboard_history,
+            clipboard::clear_clipboard_history,
+            clipboard::search_clips,
+            clipboard::paste_clip,
             diagnostics::log_problem,
             diagnostics::open_logs_folder,
             diagnostics::get_diagnostics,
@@ -1041,6 +1049,7 @@ pub fn run() {
 
             apply_always_on_top_all(app.handle(), false);
             launcher::init_launcher(app.handle());
+            clipboard::init_clipboard(app.handle());
             launcher_index::init_index(app.handle());
             if app.state::<startup::OpenSettingsAtStart>().0 {
                 open_settings(app.handle());

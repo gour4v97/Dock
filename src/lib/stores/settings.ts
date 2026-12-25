@@ -108,6 +108,8 @@ export type Settings = {
     fileSearch: boolean;
     fileFolders: string[]; // besides Desktop, Documents and Downloads
     useEverything: boolean;
+    clipboardHistory: boolean;
+    clipboardHotkey: boolean; // open it with Ctrl+Shift+V
   };
 };
 
@@ -166,7 +168,9 @@ export const DEFAULT_SETTINGS: Settings = {
     webSearches: DEFAULT_WEB_SEARCHES,
     fileSearch: true,
     fileFolders: [],
-    useEverything: true
+    useEverything: true,
+    clipboardHistory: false,
+    clipboardHotkey: true
   }
 };
 

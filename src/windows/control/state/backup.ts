@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { exportSettingsJson, restoreSettingsFromJson } from '../../../lib/stores/settings';
 import { messageOr } from './app';
+import { applyClipboardHistory } from './clipboard';
 
 export const backupStatus = writable('');
 export const backupFailed = writable(false);
@@ -37,6 +38,7 @@ export async function importBackup() {
   if (typeof path !== 'string') return;
   try {
     restoreSettingsFromJson(await invoke<string>('import_settings_backup', { path }));
+    void applyClipboardHistory();
     backupStatus.set('Settings restored from backup');
   } catch (error) {
     backupFailed.set(true);

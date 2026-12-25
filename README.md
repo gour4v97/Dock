@@ -46,9 +46,12 @@ Press **Alt+Space** to open or close the launcher. You can change the keys in **
 | `github.com` | Open a web address |
 | `add chrome`, `remove youtube` | Pin an app to the dock, or unpin a shortcut |
 | Part of a file or folder name | Open it |
+| `clip`, or press `Ctrl+Shift+V` | Search texts you copied before; `Enter` pastes one, `Ctrl+Shift+Delete` clears them all |
 | Part of an open window's title | Switch to that window |
 | `lock`, `sleep`, `restart`, `shut down`, `empty recycle bin` | Run a system command; the last three ask for a second `Enter` |
 | `neon`, `daylight` or another preset | Change the theme |
+
+Clipboard history is off until you turn it on in **Settings → System**. It keeps the last 50 texts you copy, encrypted, on your PC only, and turning it off deletes them. Copies from well-known password manager apps, and copies that an app marks as private, are skipped. Texts longer than 50,000 characters are too.
 
 ## Install
 

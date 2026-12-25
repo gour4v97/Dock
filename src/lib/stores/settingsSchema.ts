@@ -110,7 +110,9 @@ const GROUPS = {
     webSearches: Array.isArray,
     fileSearch: bool,
     fileFolders: (v) => Array.isArray(v) && v.every(filled) && new Set(v).size === v.length,
-    useEverything: bool
+    useEverything: bool,
+    clipboardHistory: bool,
+    clipboardHotkey: bool
   } satisfies Checks<Settings['launcher']>
 };
 

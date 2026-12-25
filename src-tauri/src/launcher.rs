@@ -43,6 +43,8 @@ struct LauncherInner {
     status: LauncherHotkeyStatus,
     registered: Option<Shortcut>,
     last_shown_at: Option<Instant>,
+    /// The window that was in front when the launcher opened, or 0.
+    window_before: isize,
 }
 
 fn normalize_hotkey(input: &str) -> String {
@@ -185,6 +187,16 @@ pub fn ensure_launcher_window(app: &tauri::AppHandle) -> Option<WebviewWindow> {
 }
 
 pub fn show_launcher(app: &tauri::AppHandle) {
+    show_launcher_with(app, "");
+}
+
+/// Where to paste something that was chosen in the launcher, or 0.
+pub fn window_before_launcher(app: &tauri::AppHandle) -> isize {
+    app.state::<LauncherState>().inner.lock().map_or(0, |inner| inner.window_before)
+}
+
+/// Open the launcher with `query` already typed.
+pub fn show_launcher_with(app: &tauri::AppHandle, query: &str) {
     let Some(window) = ensure_launcher_window(app) else {
         return;
     };
@@ -194,6 +206,10 @@ pub fn show_launcher(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<LauncherState>() {
         if let Ok(mut inner) = state.inner.lock() {
             inner.last_shown_at = Some(Instant::now());
+            #[cfg(target_os = "windows")]
+            if !window.is_focused().unwrap_or(false) {
+                inner.window_before = crate::clipboard_win::foreground_window();
+            }
         }
     }
 
@@ -209,7 +225,7 @@ pub fn show_launcher(app: &tauri::AppHandle) {
         }
     }
 
-    let _ = app.emit(LAUNCHER_OPENED_EVENT, ());
+    let _ = app.emit(LAUNCHER_OPENED_EVENT, query);
     crate::launcher_index::maybe_rescan_if_stale(app);
 }
 

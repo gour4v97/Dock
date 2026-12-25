@@ -15,6 +15,7 @@
     toggleUsageTracking,
     usageStatus
   } from '../state/launcher';
+  import ClipboardSettings from './ClipboardSettings.svelte';
   import FileSearchSettings from './FileSearchSettings.svelte';
   import WebSearchEditor from './WebSearchEditor.svelte';
 
@@ -69,6 +70,8 @@
 <WebSearchEditor />
 
 <FileSearchSettings />
+
+<ClipboardSettings />
 
 <SettingRow
   title="Usage tracking"

@@ -1,5 +1,6 @@
 import type { ActionItem, Provider } from '../types';
 import { calculatorProvider } from './calculator';
+import { clipboardProvider } from './clipboard';
 import { dockProvider } from './dock';
 import { filesProvider } from './files';
 import { systemProvider } from './system';
@@ -12,6 +13,7 @@ const PROVIDERS: Provider[] = [
   windowsProvider,
   dockProvider,
   systemProvider,
+  clipboardProvider,
   filesProvider
 ];
 

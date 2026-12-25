@@ -10,8 +10,7 @@ Performance and the launcher core are done; measurements are in [PERF_LOG.md](PE
 
 ## Launcher
 
-- Built-in providers (calculator, web-search prefixes, system commands, dock actions, running-window switcher) and file search are written. Still to do on Windows: try each one in a release build, and file search both with and without Everything running.
-- Clipboard history (opt-in, off by default, local only, skip password managers).
+- Built-in providers (calculator, web-search prefixes, system commands, dock actions, running-window switcher), file search and clipboard history are written. Still to do on Windows: try each one in a release build, and file search both with and without Everything running. For clipboard history, check pasting into several apps and that copies from a password manager are skipped.
 - User snippets and app aliases, edited in Settings.
 - Local extension format: folder with a JSON manifest plus a script returning result items. No remote code.
 
