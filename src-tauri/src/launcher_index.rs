@@ -1083,6 +1083,41 @@ pub async fn launcher_search(app: AppHandle, query: String) -> Vec<LauncherItem>
     .unwrap_or_default()
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenWindow {
+    pub hwnd: isize,
+    pub title: String,
+    pub exe_name: String,
+    pub icon_key: Option<String>,
+}
+
+/// Every open window, with the icon of the indexed app it belongs to.
+#[tauri::command(async)]
+pub fn list_open_windows(state: State<'_, LauncherIndexState>) -> Vec<OpenWindow> {
+    let windows = crate::running::enumerate_open_windows();
+    let icons: HashMap<String, String> = state
+        .data
+        .read()
+        .map(|data| {
+            data.entries
+                .iter()
+                .filter_map(|e| Some((e.target.to_lowercase(), e.icon_key.clone()?)))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    windows
+        .into_iter()
+        .map(|window| OpenWindow {
+            hwnd: window.hwnd,
+            icon_key: icons.get(&window.exe_path).cloned(),
+            title: window.title,
+            exe_name: window.exe_name,
+        })
+        .collect()
+}
+
 #[tauri::command]
 pub fn launcher_run(
     app: AppHandle,

@@ -29,13 +29,23 @@ pub fn record_external_foreground(hwnd: isize) {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+/// One entry per running app, for the dock.
 pub fn enumerate_running_apps() -> RunningAppsSnapshot {
+    enumerate_windows(false)
+}
+
+/// Every open window, front to back, including several of the same app.
+pub fn enumerate_open_windows() -> Vec<RunningAppEntry> {
+    enumerate_windows(true).apps
+}
+
+#[cfg(not(target_os = "windows"))]
+fn enumerate_windows(_every_window: bool) -> RunningAppsSnapshot {
     RunningAppsSnapshot::default()
 }
 
 #[cfg(target_os = "windows")]
-pub fn enumerate_running_apps() -> RunningAppsSnapshot {
+fn enumerate_windows(every_window: bool) -> RunningAppsSnapshot {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM, TRUE};
@@ -180,8 +190,9 @@ pub fn enumerate_running_apps() -> RunningAppsSnapshot {
 
         if win.app_candidate
             && !exe_name.is_empty()
-            && exe_name != "applicationframehost"
-            && seen_app_paths.insert(exe_path.clone())
+            && (every_window
+                || (exe_name != "applicationframehost"
+                    && seen_app_paths.insert(exe_path.clone())))
         {
             apps.push(RunningAppEntry {
                 hwnd: win.hwnd,
@@ -196,7 +207,9 @@ pub fn enumerate_running_apps() -> RunningAppsSnapshot {
     exe_paths.dedup();
     exe_names.sort();
     exe_names.dedup();
-    apps.sort_by(|a, b| a.exe_name.cmp(&b.exe_name).then(a.exe_path.cmp(&b.exe_path)));
+    if !every_window {
+        apps.sort_by(|a, b| a.exe_name.cmp(&b.exe_name).then(a.exe_path.cmp(&b.exe_path)));
+    }
 
     RunningAppsSnapshot {
         exe_paths,
@@ -247,6 +260,34 @@ pub fn toggle_window_focus(app: tauri::AppHandle, hwnd: isize) -> Result<(), Str
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
 pub fn toggle_window_focus(_app: tauri::AppHandle, _hwnd: isize) -> Result<(), String> {
+    Err("Window focusing is only supported on Windows".to_string())
+}
+
+/// Bring a window to the front. Unlike `toggle_window_focus` it never minimizes.
+#[cfg(target_os = "windows")]
+#[tauri::command]
+pub fn focus_window(hwnd: isize) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IsIconic, IsWindow, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
+
+    let target = hwnd as HWND;
+    unsafe {
+        if IsWindow(target) == 0 {
+            return Err("That window was closed".to_string());
+        }
+        if IsIconic(target) != 0 {
+            ShowWindow(target, SW_RESTORE);
+        }
+        SetForegroundWindow(target);
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+pub fn focus_window(_hwnd: isize) -> Result<(), String> {
     Err("Window focusing is only supported on Windows".to_string())
 }
 

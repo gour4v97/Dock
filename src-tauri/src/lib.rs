@@ -929,6 +929,8 @@ pub fn run() {
             running::get_running_apps,
             running::resolve_shortcut_exe_hints,
             running::toggle_window_focus,
+            running::focus_window,
+            launcher_index::list_open_windows,
             system::run_system_command,
             system::empty_recycle_bin,
             wallpaper::sample_wallpaper_accent,
