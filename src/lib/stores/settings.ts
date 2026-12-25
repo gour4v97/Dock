@@ -10,6 +10,11 @@ import { emit, listen } from '@tauri-apps/api/event';
 import { CONFIG_DIR, SETTINGS_FILE, SETTINGS_CHANGED_EVENT } from '../config/paths';
 import { DEFAULT_SHORTCUTS } from '../dock/defaults';
 import { faviconUrlFor } from '../dock/icons';
+import {
+  DEFAULT_WEB_SEARCHES,
+  sanitizeWebSearches,
+  type WebSearch
+} from '../launcher/webSearch';
 import { mergeRemote } from './mergeRemote';
 
 export type ShortcutKind = 'url' | 'app';
@@ -100,6 +105,7 @@ export type Settings = {
   launcher: {
     enabled: boolean;
     hotkey: string;
+    webSearches: WebSearch[];
   };
 };
 
@@ -148,7 +154,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   weather: { enabled: true, city: 'New Delhi', unit: 'celsius' },
   calendar: { enabled: true, monitorKey: 'primary', size: 'medium', x: null, y: null },
-  launcher: { enabled: true, hotkey: 'Alt+Space' }
+  launcher: { enabled: true, hotkey: 'Alt+Space', webSearches: DEFAULT_WEB_SEARCHES }
 };
 
 export const settings = writable<Settings>(DEFAULT_SETTINGS);
@@ -182,6 +188,7 @@ function mergeSettings(partial: Partial<Settings>): Settings {
     ...base.launcher,
     ...(partial.launcher ?? {})
   };
+  merged.launcher.webSearches = sanitizeWebSearches(merged.launcher.webSearches);
   return merged;
 }
 

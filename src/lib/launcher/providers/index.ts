@@ -1,7 +1,8 @@
 import type { ActionItem, Provider } from '../types';
 import { calculatorProvider } from './calculator';
+import { webProvider } from './web';
 
-const PROVIDERS: Provider[] = [calculatorProvider];
+const PROVIDERS: Provider[] = [calculatorProvider, webProvider];
 
 const MAX_RESULTS = 8;
 /** Rows kept for actions below the apps when both could fill the list. */
