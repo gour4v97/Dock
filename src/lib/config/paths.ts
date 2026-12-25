@@ -2,6 +2,10 @@ import type { WidgetSize } from '../stores/settings';
 
 export const CONFIG_DIR = 'dock';
 export const SETTINGS_FILE = 'dock/settings.json';
+/** The file as it was before an upgrade or repair. */
+export const SETTINGS_BACKUP_FILE = 'dock/settings.bak';
+/** A settings file that could not be read at all. */
+export const SETTINGS_DAMAGED_FILE = 'dock/settings.damaged.json';
 
 export const SETTINGS_CHANGED_EVENT = 'dock://settings-changed';
 export const RUNNING_APPS_EVENT = 'dock://running-apps';

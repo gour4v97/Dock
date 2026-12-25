@@ -1,13 +1,6 @@
 import { get, writable } from 'svelte/store';
-import {
-  exists,
-  readTextFile,
-  writeTextFile,
-  mkdir,
-  BaseDirectory
-} from '@tauri-apps/plugin-fs';
 import { emit, listen } from '@tauri-apps/api/event';
-import { CONFIG_DIR, SETTINGS_FILE, SETTINGS_CHANGED_EVENT } from '../config/paths';
+import { SETTINGS_CHANGED_EVENT } from '../config/paths';
 import { DEFAULT_SHORTCUTS } from '../dock/defaults';
 import { faviconUrlFor } from '../dock/icons';
 import {
@@ -16,6 +9,8 @@ import {
   type WebSearch
 } from '../launcher/webSearch';
 import { mergeRemote } from './mergeRemote';
+import { loadSettingsFile, saveSettingsFile } from './settingsFile';
+import { isRecord, looksLikeSettings, migrate, SCHEMA_VERSION, validate } from './settingsSchema';
 
 export type ShortcutKind = 'url' | 'app';
 export type IconShape = 'rounded' | 'squircle' | 'circle' | 'sharp';
@@ -47,6 +42,7 @@ export type Shortcut = {
 };
 
 export type Settings = {
+  schemaVersion: number;
   onboardingCompleted: boolean;
   locked: boolean;
   alwaysOnTop: boolean;
@@ -110,6 +106,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
+  schemaVersion: SCHEMA_VERSION,
   onboardingCompleted: false,
   locked: false,
   alwaysOnTop: false,
@@ -159,6 +156,9 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const settings = writable<Settings>(DEFAULT_SETTINGS);
 
+/** Set when loading had to replace something in the settings file. */
+export const settingsNotice = writable('');
+
 let loaded = false;
 let saveTimer: number | undefined;
 let isApplyingRemote = false;
@@ -207,17 +207,6 @@ function withMissingUrlFavicons(value: Settings): Settings {
   };
 }
 
-async function writeToDisk(value: Settings) {
-  try {
-    await mkdir(CONFIG_DIR, { baseDir: BaseDirectory.AppConfig, recursive: true });
-    await writeTextFile(SETTINGS_FILE, JSON.stringify(value, null, 2), {
-      baseDir: BaseDirectory.AppConfig
-    });
-  } catch (error) {
-    console.error('Failed to write settings', error);
-  }
-}
-
 export async function initSettings() {
   if (loaded) return;
   loaded = true;
@@ -240,16 +229,12 @@ export async function initSettings() {
   });
 
   try {
-    const hasFile = await exists(SETTINGS_FILE, { baseDir: BaseDirectory.AppConfig });
-    if (hasFile) {
-      const raw = await readTextFile(SETTINGS_FILE, { baseDir: BaseDirectory.AppConfig });
-      const parsed = JSON.parse(raw) as Partial<Settings>;
-      if (typeof parsed.onboardingCompleted !== 'boolean') {
-        parsed.onboardingCompleted = true;
-      }
-      settings.set(withMissingUrlFavicons(mergeSettings(parsed)));
+    const file = await loadSettingsFile(DEFAULT_SETTINGS);
+    if (file) {
+      settings.set(withMissingUrlFavicons(file.settings));
+      settingsNotice.set(file.notice);
     } else {
-      await writeToDisk(withMissingUrlFavicons(DEFAULT_SETTINGS));
+      await saveSettingsFile(withMissingUrlFavicons(DEFAULT_SETTINGS));
     }
   } catch (error) {
     console.error('Failed to load settings', error);
@@ -268,7 +253,7 @@ export async function initSettings() {
       const value = get(settings);
       base = value;
       // Write first, so a window that misses the event finds it in the file.
-      void writeToDisk(value).then(() => emit(SETTINGS_CHANGED_EVENT, value));
+      void saveSettingsFile(value).then(() => emit(SETTINGS_CHANGED_EVENT, value));
     }, 120);
   });
   subscribed = true;
@@ -280,46 +265,22 @@ export function exportSettingsJson(): string {
 
 export function restoreSettingsFromJson(raw: string): Settings {
   const parsed = JSON.parse(raw) as unknown;
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     throw new Error('Backup file must contain a JSON settings object');
   }
-
-  const candidate = parsed as Partial<Settings>;
-  const merged = mergeSettings(candidate);
-
-  if (candidate.theme !== undefined && candidate.theme !== 'dark' && candidate.theme !== 'light') {
+  if (!looksLikeSettings(parsed)) {
+    throw new Error('This file does not contain Dock settings');
+  }
+  if (parsed.theme !== undefined && parsed.theme !== 'dark' && parsed.theme !== 'light') {
     throw new Error('Invalid theme value in backup');
   }
-
-  if (typeof merged.opacity !== 'number' || Number.isNaN(merged.opacity)) {
-    merged.opacity = DEFAULT_SETTINGS.opacity;
-  } else {
-    merged.opacity = Math.min(1, Math.max(0.3, merged.opacity));
+  if (isRecord(parsed.dock) && parsed.dock.shortcuts !== undefined) {
+    if (!Array.isArray(parsed.dock.shortcuts)) throw new Error('Invalid shortcuts list in backup');
   }
 
-  if (candidate.dock?.shortcuts !== undefined) {
-    if (!Array.isArray(candidate.dock.shortcuts)) {
-      throw new Error('Invalid shortcuts list in backup');
-    }
-    merged.dock.shortcuts = candidate.dock.shortcuts
-      .filter(
-        (item): item is Shortcut =>
-          Boolean(item) &&
-          typeof item === 'object' &&
-          typeof item.label === 'string' &&
-          (item.kind === 'url' || item.kind === 'app') &&
-          typeof item.target === 'string'
-      )
-      .map((item) => ({
-        ...item,
-        id: typeof item.id === 'string' && item.id ? item.id : randomId(),
-        color: typeof item.color === 'string' && item.color ? item.color : TILE_COLORS[0]
-      }));
-  }
-
-  const normalized = withMissingUrlFavicons(merged);
-  settings.set(normalized);
-  return normalized;
+  const restored = withMissingUrlFavicons(validate(migrate(parsed), DEFAULT_SETTINGS).settings);
+  settings.set(restored);
+  return restored;
 }
 
 export function patchSettings(patch: Partial<Settings>) {

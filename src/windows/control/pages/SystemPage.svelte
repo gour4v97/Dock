@@ -1,15 +1,5 @@
 <script lang="ts">
-  import {
-    DEFAULT_SETTINGS,
-    patchCalendar,
-    patchClock,
-    patchDock,
-    patchLauncher,
-    patchSearch,
-    patchSettings,
-    patchWeather,
-    settings
-  } from '../../../lib/stores/settings';
+  import { patchSettings, settings } from '../../../lib/stores/settings';
   import Button from '../../../lib/ui/Button.svelte';
   import SectionCard from '../../../lib/ui/SectionCard.svelte';
   import SettingRow from '../../../lib/ui/SettingRow.svelte';
@@ -18,7 +8,7 @@
   import LauncherSettings from '../components/LauncherSettings.svelte';
   import { appVersion, openOnboarding, quitApp } from '../state/app';
   import { backupFailed, backupStatus, exportBackup, importBackup } from '../state/backup';
-  import { applyLauncherHotkey } from '../state/launcher';
+  import { resetEverything } from '../state/reset';
   import { autostart, autostartBusy, autostartError, toggleAutostart } from '../state/startup';
   import {
     availableUpdate,
@@ -28,17 +18,6 @@
     installUpdate,
     updateStatus
   } from '../state/updates';
-
-  function resetDefaults() {
-    patchSettings(DEFAULT_SETTINGS);
-    patchClock(DEFAULT_SETTINGS.clock);
-    patchDock(DEFAULT_SETTINGS.dock);
-    patchSearch(DEFAULT_SETTINGS.search);
-    patchWeather(DEFAULT_SETTINGS.weather);
-    patchCalendar(DEFAULT_SETTINGS.calendar);
-    patchLauncher({ webSearches: DEFAULT_SETTINGS.launcher.webSearches });
-    void applyLauncherHotkey(DEFAULT_SETTINGS.launcher.enabled, DEFAULT_SETTINGS.launcher.hotkey);
-  }
 </script>
 
 <SectionCard>
@@ -105,7 +84,7 @@
   </SettingRow>
 
   <SettingRow title="Reset defaults" sub="Restore all widget, appearance and shortcut defaults">
-    <Button size="md" on:click={resetDefaults}>Reset to defaults</Button>
+    <Button size="md" on:click={resetEverything}>Reset to defaults</Button>
   </SettingRow>
 
   <SettingRow

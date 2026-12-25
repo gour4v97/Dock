@@ -5,8 +5,14 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { DISPLAYS_CHANGED_EVENT } from '../../lib/config/paths';
-  import { initSettings, patchSettings, settings } from '../../lib/stores/settings';
+  import {
+    initSettings,
+    patchSettings,
+    settings,
+    settingsNotice
+  } from '../../lib/stores/settings';
   import { applyTheme } from '../../lib/theme/theme';
+  import Button from '../../lib/ui/Button.svelte';
   import ShortcutEditor from './components/ShortcutEditor.svelte';
   import Sidebar from './components/Sidebar.svelte';
   import { NAV_ITEMS } from './nav';
@@ -24,6 +30,7 @@
   } from './state/app';
   import { editingShortcut } from './state/dock';
   import { loadLauncherHotkey } from './state/launcher';
+  import { canResetPage, resetPage } from './state/reset';
   import { loadAutostart } from './state/startup';
   import { availableUpdate } from './state/updates';
 
@@ -93,6 +100,9 @@
         <p>{currentNav.subtitle}</p>
       </div>
       <div class="header-actions">
+        {#if canResetPage($activeSection)}
+          <Button size="sm" on:click={() => void resetPage($activeSection)}>Reset page…</Button>
+        {/if}
         <button
           class="layer-pill"
           class:active={$settings.alwaysOnTop}
@@ -106,6 +116,12 @@
     </header>
 
     <div class="workspace-body">
+      {#if $settingsNotice}
+        <div class="notice" role="status">
+          <span>{$settingsNotice}</span>
+          <Button size="md" on:click={() => ($settingsNotice = '')}>Dismiss</Button>
+        </div>
+      {/if}
       <svelte:component this={PAGES[$activeSection]} />
     </div>
   </main>
@@ -170,6 +186,29 @@
     color: var(--text-faint);
     font-size: 13px;
   }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+
+  .notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    max-width: 860px;
+    box-sizing: border-box;
+    padding: 12px 18px;
+    margin-bottom: 16px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 209, 102, 0.45);
+    background: color-mix(in srgb, #ffd166 12%, var(--control));
+    font-size: 12.5px;
+    overflow-wrap: anywhere;
+  }
+
   .layer-pill {
     display: inline-flex;
     align-items: center;

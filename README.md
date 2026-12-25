@@ -35,4 +35,4 @@ pnpm tauri dev
 
 To build the NSIS installer locally: `pnpm tauri build`.
 
-Settings live in `$APPCONFIG/dock/settings.json` and can be exported or restored from **Settings → Backup & restore**.
+Settings live in `$APPCONFIG/dock/settings.json` and can be exported or restored from **Settings → Backup & restore**. Before upgrading or repairing the file Dock keeps the original next to it as `settings.bak`; to go back to it, rename it to end in `.json` and restore it from there.
