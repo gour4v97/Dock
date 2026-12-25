@@ -224,7 +224,7 @@
           disabled={autostartBusy}
           on:change={(e) => void toggleAutostart(e.currentTarget.checked)}
         />
-        <span>Launch Dock automatically when signing in to Windows</span>
+        <span>Launch Dock Studio automatically when signing in to Windows</span>
       </label>
     </section>
 

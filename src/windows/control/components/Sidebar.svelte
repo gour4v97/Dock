@@ -72,7 +72,7 @@
     <button class="sidebar-btn" on:click={openOnboarding}>
       Setup wizard…
     </button>
-    <button class="sidebar-btn danger" on:click={quitApp}>Quit Dock</button>
+    <button class="sidebar-btn danger" on:click={quitApp}>Quit Dock Studio</button>
   </div>
 </aside>
 

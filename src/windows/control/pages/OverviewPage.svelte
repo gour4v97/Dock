@@ -20,7 +20,7 @@
 {#if !$settings.onboardingCompleted}
   <section class="welcome-banner">
     <div>
-      <strong>Welcome to Dock</strong>
+      <strong>Welcome to Dock Studio</strong>
       <p>Pick a preset and add your favourite apps in under two minutes.</p>
     </div>
     <div class="welcome-actions">

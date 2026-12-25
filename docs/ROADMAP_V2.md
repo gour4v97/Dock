@@ -1,4 +1,4 @@
-# Dock — open work
+# Dock Studio — open work
 
 Performance and the launcher core are done; measurements are in [PERF_LOG.md](PERF_LOG.md). What's left:
 
@@ -19,7 +19,6 @@ Performance and the launcher core are done; measurements are in [PERF_LOG.md](PE
 ## App
 
 - Signed updates: the About page and the release job are ready. Still to do by the owner: create the signing key and publish the first release, see [RELEASING.md](RELEASING.md).
-- Product name: decide it before the first release (`productName` is still lowercase `dock`), then update the installer, window titles, tray tooltip, README and GitHub repo.
 - Diagnostics: rolling log file, "Open logs folder" and "Copy diagnostics" in About, panic hook that logs and restores the taskbar.
 - Short GIF of the launcher for the README, plus a shortcuts table.
 

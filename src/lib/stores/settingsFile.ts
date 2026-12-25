@@ -67,7 +67,7 @@ export async function loadSettingsFile(defaults: Settings): Promise<LoadedSettin
     const backup = await readBackup(defaults);
     return {
       settings: backup ?? structuredClone(defaults),
-      notice: `Your settings file was damaged, so Dock ${
+      notice: `Your settings file was damaged, so Dock Studio ${
         backup ? 'went back to its last automatic backup' : 'started with default settings'
       }. The damaged file is kept as settings.damaged.json.`
     };

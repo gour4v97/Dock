@@ -1,4 +1,4 @@
-# Dock
+# Dock Studio
 
 A customisable Windows 10/11 desktop shell in one lightweight app: a floating app dock, a clock with weather, a monthly calendar, a search bar, a launcher, and a theme engine. Built with **Tauri 2**, **Svelte 5**, **TypeScript**, and **Rust**.
 
@@ -6,9 +6,9 @@ Open work: [docs/ROADMAP_V2.md](docs/ROADMAP_V2.md). Performance measurements: [
 
 ## Screenshots
 
-![Dock on a dark desktop](docs/screenshots/dock-dark.png)
+![Dock Studio on a dark desktop](docs/screenshots/dock-dark.png)
 
-![Dock in the Daylight preset](docs/screenshots/dock-light.png)
+![Dock Studio in the Daylight preset](docs/screenshots/dock-light.png)
 
 ![Settings](docs/screenshots/settings.png)
 
@@ -34,4 +34,4 @@ pnpm tauri dev
 
 To build the NSIS installer locally: `pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'`. Publishing a signed release: [docs/RELEASING.md](docs/RELEASING.md).
 
-Settings live in `$APPCONFIG/dock/settings.json` and can be exported or restored from **Settings → Backup & restore**. Before upgrading or repairing the file Dock keeps the original next to it as `settings.bak`; to go back to it, rename it to end in `.json` and restore it from there.
+Settings live in `$APPCONFIG/dock/settings.json` and can be exported or restored from **Settings → Backup & restore**. Before upgrading or repairing the file Dock Studio keeps the original next to it as `settings.bak`; to go back to it, rename it to end in `.json` and restore it from there.

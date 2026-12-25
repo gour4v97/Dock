@@ -275,7 +275,7 @@ export function restoreSettingsFromJson(raw: string): Settings {
     throw new Error('Backup file must contain a JSON settings object');
   }
   if (!looksLikeSettings(parsed)) {
-    throw new Error('This file does not contain Dock settings');
+    throw new Error('This file does not contain Dock Studio settings');
   }
   if (parsed.theme !== undefined && parsed.theme !== 'dark' && parsed.theme !== 'light') {
     throw new Error('Invalid theme value in backup');

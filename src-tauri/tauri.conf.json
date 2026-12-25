@@ -13,7 +13,7 @@
         "resizable": false,
         "shadow": false,
         "skipTaskbar": true,
-        "title": "dock bar",
+        "title": "Dock Studio Dock",
         "transparent": true,
         "url": "dock.html",
         "visible": true,
@@ -64,6 +64,6 @@
       }
     }
   },
-  "productName": "dock",
+  "productName": "Dock Studio",
   "version": "0.1.0"
 }

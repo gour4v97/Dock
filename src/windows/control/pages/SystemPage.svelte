@@ -20,7 +20,7 @@
   <SettingRow
     title="Launch on login"
     error={$autostartError}
-    sub="Start Dock automatically when you sign in to Windows"
+    sub="Start Dock Studio automatically when you sign in to Windows"
   >
     <Toggle
       checked={$autostart}
@@ -31,7 +31,7 @@
 
   <SettingRow
     title="Start in the tray"
-    sub="Keep this window closed when Dock starts. The dock and widgets still appear"
+    sub="Keep this window closed when Dock Studio starts. The dock and widgets still appear"
   >
     <Toggle
       checked={$settings.startInTray}
@@ -41,7 +41,7 @@
 
   <SettingRow
     title="Close button hides to tray"
-    sub="When this is off, closing this window quits Dock"
+    sub="When this is off, closing this window quits Dock Studio"
   >
     <Toggle
       checked={$settings.closeToTray}
@@ -84,10 +84,10 @@
   </SettingRow>
 
   <SettingRow
-    title="Exit Dock"
-    sub="Close Dock Studio and unload desktop widgets (restores taskbar)"
+    title="Exit Dock Studio"
+    sub="Remove the dock and widgets from the desktop and restore the taskbar"
   >
-    <Button size="md" danger on:click={quitApp}>Quit Dock</Button>
+    <Button size="md" danger on:click={quitApp}>Quit Dock Studio</Button>
   </SettingRow>
 </SectionCard>
 

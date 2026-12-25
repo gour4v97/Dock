@@ -94,8 +94,8 @@ function commands(): Command[] {
     },
     {
       id: 'dock:settings',
-      name: 'Open Dock settings',
-      subtitle: 'Dock · Settings window',
+      name: 'Open Dock Studio settings',
+      subtitle: 'Dock Studio · Settings window',
       glyph: '⚙',
       keywords: 'preferences studio',
       aliases: ['dock settings'],

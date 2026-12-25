@@ -40,8 +40,8 @@ export async function toggleAutostart(next: boolean) {
 export async function explainTrayAndHide() {
   try {
     await message(
-      'Your dock and widgets stay on, and Dock keeps running in the system tray. Click its icon to open this window again, or right-click it to quit.\n\nYou can change what the close button does under System.',
-      { title: 'Dock is still running', kind: 'info', okLabel: 'Got it' }
+      'Your dock and widgets stay on, and Dock Studio keeps running in the system tray. Click its icon to open this window again, or right-click it to quit.\n\nYou can change what the close button does under System.',
+      { title: 'Dock Studio is still running', kind: 'info', okLabel: 'Got it' }
     );
   } catch (error) {
     console.error('Could not show the tray note', error);

@@ -198,9 +198,9 @@ struct WidgetWindowSpec {
 /// Initial size only: each widget page sets its saved size and position before showing.
 fn widget_window_spec(label: &str) -> Option<WidgetWindowSpec> {
     let (url, title, width, height) = match label {
-        "main" => ("index.html", "dock", 340.0, 220.0),
-        "search" => ("search.html", "dock search", 480.0, 96.0),
-        "calendar" => ("calendar.html", "dock calendar", 250.0, 270.0),
+        "main" => ("index.html", "Dock Studio Clock", 340.0, 220.0),
+        "search" => ("search.html", "Dock Studio Search", 480.0, 96.0),
+        "calendar" => ("calendar.html", "Dock Studio Calendar", 250.0, 270.0),
         _ => return None,
     };
     Some(WidgetWindowSpec { url, title, width, height })
@@ -795,7 +795,7 @@ fn open_settings(app: &tauri::AppHandle) {
 
 fn create_settings_window(app: &tauri::AppHandle) {
     match WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-        .title("Dock")
+        .title("Dock Studio")
         .inner_size(980.0, 680.0)
         .min_inner_size(820.0, 560.0)
         .resizable(true)
@@ -839,7 +839,7 @@ fn open_onboarding(app: &tauri::AppHandle) {
             "onboarding",
             WebviewUrl::App("onboarding.html".into()),
         )
-        .title("Welcome to Dock")
+        .title("Welcome to Dock Studio")
         .inner_size(560.0, 600.0)
         .resizable(false)
         .center()
@@ -1005,7 +1005,7 @@ pub fn run() {
                 CheckMenuItem::with_id(app, "dock", "Show Dock", true, true, None::<&str>)?;
             let show_item = MenuItem::with_id(app, "show", "Show Clock", true, None::<&str>)?;
             let hide_item = MenuItem::with_id(app, "hide", "Hide Clock", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit Dock", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit Dock Studio", true, None::<&str>)?;
 
             let menu = Menu::with_items(
                 app,
@@ -1035,7 +1035,7 @@ pub fn run() {
                 .menu(&menu)
                 // Left click opens settings instead, below.
                 .show_menu_on_left_click(false)
-                .tooltip("Dock");
+                .tooltip("Dock Studio");
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
             }

@@ -23,7 +23,7 @@
 
 <SectionCard>
   <SettingRow
-    title={$appVersion ? `Dock ${$appVersion}` : 'Dock'}
+    title={$appVersion ? `Dock Studio ${$appVersion}` : 'Dock Studio'}
     sub={$updateFailed ? '' : $updateStatus || 'Updates come from GitHub releases'}
     error={$updateFailed ? $updateStatus : ''}
   >
@@ -54,7 +54,7 @@
 {/if}
 
 <SectionCard>
-  <SettingRow title="Source code" sub="Dock is developed on GitHub">
+  <SettingRow title="Source code" sub="Dock Studio is developed on GitHub">
     <Button size="md" on:click={() => void openUrl(REPO_URL)}>Open GitHub</Button>
   </SettingRow>
   <SettingRow title="Something wrong?" sub="Report a problem or suggest an idea">

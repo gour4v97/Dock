@@ -11,7 +11,7 @@ export async function exportBackup() {
   backupStatus.set('');
   backupFailed.set(false);
   const path = await save({
-    title: 'Export Dock settings backup',
+    title: 'Export Dock Studio settings backup',
     defaultPath: 'dock-settings.json',
     filters: [{ name: 'JSON', extensions: ['json'] }]
   });
@@ -29,7 +29,7 @@ export async function importBackup() {
   backupStatus.set('');
   backupFailed.set(false);
   const path = await open({
-    title: 'Restore Dock settings backup',
+    title: 'Restore Dock Studio settings backup',
     multiple: false,
     directory: false,
     filters: [{ name: 'JSON', extensions: ['json'] }]

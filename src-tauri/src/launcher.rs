@@ -160,7 +160,7 @@ pub fn ensure_launcher_window(app: &tauri::AppHandle) -> Option<WebviewWindow> {
         LAUNCHER_LABEL,
         WebviewUrl::App("launcher.html".into()),
     )
-    .title("Dock Launcher")
+    .title("Dock Studio Launcher")
     .inner_size(LAUNCHER_WIDTH_LOGICAL, LAUNCHER_HEIGHT_LOGICAL)
     .decorations(false)
     .transparent(true)
