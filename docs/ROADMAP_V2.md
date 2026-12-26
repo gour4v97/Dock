@@ -2,6 +2,8 @@
 
 Performance and the launcher core are done; measurements are in [PERF_LOG.md](PERF_LOG.md). What's left:
 
+The checks to do on Windows are in [WINDOWS_TESTS.md](WINDOWS_TESTS.md).
+
 ## Performance
 
 - On-demand widget windows: the clock, calendar and search windows now exist only while enabled. Still to do on Windows: toggle each widget, then record RAM and WebView2 process count (dock only, and all widgets on) in PERF_LOG.md.
