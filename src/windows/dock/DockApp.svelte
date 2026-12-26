@@ -72,6 +72,8 @@
     if (dockHoveredSent === next) return;
     dockHoveredSent = next;
     void invoke('set_dock_hovered', { hovered: next });
+    // Titles are only sent when asked for, and this is when they can be seen.
+    if (next) refreshRunningApps();
   }
 
   function updateDockHoverState() {
@@ -168,8 +170,12 @@
 
   $: if (ready) {
     const appWindow = getCurrentWindow();
-    if (enabled) void appWindow.show();
-    else void appWindow.hide();
+    if (enabled) {
+      void appWindow.show();
+      refreshRunningApps();
+    } else {
+      void appWindow.hide();
+    }
   }
 
   $: if (ready) {
@@ -418,10 +424,21 @@
   let openAppMeta: Record<string, { iconUrl?: string; brandColor?: string }> = {};
   const pendingOpenAppIcons = new Set<string>();
 
+  let appliedSnapshot = '';
+
   function applyRunningSnapshot(snapshot: RunningAppsSnapshot) {
+    const next = JSON.stringify(snapshot);
+    if (next === appliedSnapshot) return;
+    appliedSnapshot = next;
     runningExePaths = new Set(snapshot.exePaths);
     runningExeNames = new Set(snapshot.exeNames);
     runningApps = snapshot.apps ?? [];
+  }
+
+  function refreshRunningApps() {
+    void invoke<RunningAppsSnapshot>('get_running_apps')
+      .then(applyRunningSnapshot)
+      .catch((error) => console.error('Could not query running apps', error));
   }
 
   function isAppPinned(
@@ -592,6 +609,7 @@
     const unlistenAutoHide = await listen<boolean>(DOCK_AUTO_HIDE_EVENT, (event) => {
       autoHidden = Boolean(event.payload);
       if (autoHidden) clearWaveHover();
+      else refreshRunningApps(); // it is checked less often while the dock is hidden
     });
 
     const unlistenDisplays = await listen(DISPLAYS_CHANGED_EVENT, () => {
@@ -608,9 +626,7 @@
       patchClock({ enabled: true });
     });
 
-    void invoke<RunningAppsSnapshot>('get_running_apps')
-      .then(applyRunningSnapshot)
-      .catch((error) => console.error('Could not query running apps', error));
+    refreshRunningApps();
 
     const appWindow = getCurrentWindow();
 

@@ -1,10 +1,22 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+#[cfg(target_os = "windows")]
+use std::sync::LazyLock;
+use std::sync::Mutex;
+use std::time::Duration;
 use tauri::{Emitter, Manager};
 
 pub const RUNNING_APPS_EVENT: &str = "dock://running-apps";
 
 static LAST_EXTERNAL_FG: AtomicIsize = AtomicIsize::new(0);
+
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
+/// While nobody can see the dock.
+const SLOW_POLL_INTERVAL: Duration = Duration::from_secs(5);
+
+static SCREEN_LOCKED: AtomicBool = AtomicBool::new(false);
+/// What the dock page was told last.
+static LAST_SENT: Mutex<Option<RunningAppsSnapshot>> = Mutex::new(None);
 
 #[derive(Clone, Default, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,6 +35,22 @@ pub struct RunningAppsSnapshot {
     pub apps: Vec<RunningAppEntry>,
 }
 
+impl RunningAppsSnapshot {
+    /// Leaves out the titles: a song or a timer in one would count as a change every time.
+    /// The page asks for them when the pointer reaches the dock.
+    fn same_apps(&self, other: &Self) -> bool {
+        let window = |app: &RunningAppEntry| (app.hwnd, app.exe_path.clone());
+        self.exe_paths == other.exe_paths
+            && self.exe_names == other.exe_names
+            && self.apps.iter().map(window).eq(other.apps.iter().map(window))
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub fn set_screen_locked(locked: bool) {
+    SCREEN_LOCKED.store(locked, Ordering::Relaxed);
+}
+
 pub fn record_external_foreground(hwnd: isize) {
     if hwnd != 0 {
         LAST_EXTERNAL_FG.store(hwnd, Ordering::Relaxed);
@@ -39,6 +67,73 @@ pub fn enumerate_open_windows() -> Vec<RunningAppEntry> {
     enumerate_windows(true).apps
 }
 
+/// Both in lower case. `name` is without ".exe".
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ExeInfo {
+    path: String,
+    name: String,
+}
+
+/// Remembers which program each open window belongs to, because asking Windows means
+/// opening the process. The window is part of the key: process ids are used again.
+#[derive(Default)]
+struct ExeCache(HashMap<(isize, u32), ExeInfo>);
+
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+impl ExeCache {
+    /// `windows` has to be every open window: the others are forgotten.
+    fn resolve(
+        &mut self,
+        windows: &[(isize, u32)],
+        query: impl Fn(u32) -> Option<ExeInfo>,
+    ) -> Vec<Option<ExeInfo>> {
+        let mut by_pid: HashMap<u32, Option<ExeInfo>> = windows
+            .iter()
+            .filter_map(|window| Some((window.1, Some(self.0.get(window)?.clone()))))
+            .collect();
+        let exes: Vec<Option<ExeInfo>> = windows
+            .iter()
+            .map(|(_, pid)| by_pid.entry(*pid).or_insert_with(|| query(*pid)).clone())
+            .collect();
+        self.0 = windows
+            .iter()
+            .zip(&exes)
+            .filter_map(|(window, exe)| Some((*window, exe.clone()?)))
+            .collect();
+        exes
+    }
+}
+
+#[cfg(target_os = "windows")]
+static EXE_CACHE: LazyLock<Mutex<ExeCache>> = LazyLock::new(Mutex::default);
+
+#[cfg(target_os = "windows")]
+fn query_exe(pid: u32) -> Option<ExeInfo> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+
+    let mut buf = [0u16; 1024];
+    let mut len = buf.len() as u32;
+    let ok = unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let ok = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut len);
+        CloseHandle(handle);
+        ok
+    };
+    if ok == 0 || len == 0 {
+        return None;
+    }
+    let path = String::from_utf16_lossy(&buf[..len as usize]).replace('/', "\\").to_lowercase();
+    let file = path.rsplit('\\').next().unwrap_or_default();
+    let name = file.strip_suffix(".exe").unwrap_or_default().to_string();
+    Some(ExeInfo { path, name })
+}
+
 #[cfg(not(target_os = "windows"))]
 fn enumerate_windows(_every_window: bool) -> RunningAppsSnapshot {
     RunningAppsSnapshot::default()
@@ -48,11 +143,8 @@ fn enumerate_windows(_every_window: bool) -> RunningAppsSnapshot {
 fn enumerate_windows(every_window: bool) -> RunningAppsSnapshot {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
-    use windows_sys::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM, TRUE};
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, TRUE};
     use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
-    };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW,
         GetWindowThreadProcessId, IsWindowVisible, GWL_EXSTYLE, GW_OWNER, WS_EX_APPWINDOW,
@@ -143,43 +235,18 @@ fn enumerate_windows(every_window: bool) -> RunningAppsSnapshot {
         let _ = EnumWindows(Some(enum_window_proc), ptr);
     }
 
-    let mut pid_info: HashMap<u32, Option<(String, String)>> = HashMap::new();
+    let mut cache = EXE_CACHE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let ids: Vec<(isize, u32)> = ctx.windows.iter().map(|win| (win.hwnd, win.pid)).collect();
+    let exes = cache.resolve(&ids, query_exe);
+    drop(cache);
+
     let mut exe_paths = Vec::new();
     let mut exe_names = Vec::new();
     let mut seen_app_paths: HashSet<String> = HashSet::new();
     let mut apps = Vec::new();
 
-    for win in ctx.windows {
-        let info = pid_info.entry(win.pid).or_insert_with(|| unsafe {
-            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, win.pid);
-            if handle.is_null() {
-                return None;
-            }
-            let mut buf = [0u16; 1024];
-            let mut len = buf.len() as u32;
-            let ok = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut len);
-            let _ = CloseHandle(handle);
-
-            if ok == 0 || len == 0 {
-                return None;
-            }
-
-            let raw = OsString::from_wide(&buf[..len as usize])
-                .to_string_lossy()
-                .replace('/', "\\")
-                .to_lowercase();
-
-            let stem = raw
-                .rsplit('\\')
-                .next()
-                .and_then(|name| name.strip_suffix(".exe"))
-                .unwrap_or_default()
-                .to_string();
-
-            Some((raw, stem))
-        });
-
-        let Some((exe_path, exe_name)) = info.clone() else {
+    for (win, exe) in ctx.windows.into_iter().zip(exes) {
+        let Some(ExeInfo { path: exe_path, name: exe_name }) = exe else {
             continue;
         };
 
@@ -362,9 +429,30 @@ pub fn extract_exe_hints_from_bytes(bytes: &[u8]) -> Vec<String> {
     hints
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_running_apps() -> RunningAppsSnapshot {
-    enumerate_running_apps()
+    let mut last = LAST_SENT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let snapshot = enumerate_running_apps();
+    *last = Some(snapshot.clone());
+    snapshot
+}
+
+fn poll_interval(dock_hidden: bool) -> Duration {
+    if dock_hidden || SCREEN_LOCKED.load(Ordering::Relaxed) {
+        SLOW_POLL_INTERVAL
+    } else {
+        POLL_INTERVAL
+    }
+}
+
+/// Tell the page when an app was opened or closed since it last heard.
+fn send_if_changed(app: &tauri::AppHandle) {
+    let mut last = LAST_SENT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let snapshot = enumerate_running_apps();
+    if !last.as_ref().is_some_and(|last| last.same_apps(&snapshot)) {
+        let _ = app.emit(RUNNING_APPS_EVENT, &snapshot);
+        *last = Some(snapshot);
+    }
 }
 
 #[tauri::command]
@@ -388,38 +476,34 @@ pub fn resolve_shortcut_exe_hints(paths: Vec<String>) -> HashMap<String, Vec<Str
     out
 }
 
-pub fn start_running_apps_watcher(app: tauri::AppHandle) {
+/// `is_auto_hidden` tells whether the dock has slid out of view.
+#[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
+pub fn start_running_apps_watcher(
+    app: tauri::AppHandle,
+    is_auto_hidden: impl Fn(&tauri::AppHandle) -> bool + Send + 'static,
+) {
     #[cfg(target_os = "windows")]
     std::thread::spawn(move || {
-        use std::time::Duration;
-
-        let mut last_snapshot: Option<RunningAppsSnapshot> = None;
-
+        let mut shown = true;
         loop {
-            std::thread::sleep(Duration::from_secs(2));
+            std::thread::sleep(poll_interval(!shown || is_auto_hidden(&app)));
 
             let Some(window) = app.get_webview_window("dock") else {
                 break;
             };
-            if !window.is_visible().unwrap_or(false) {
-                continue;
-            }
-
-            let snapshot = enumerate_running_apps();
-            if last_snapshot.as_ref() != Some(&snapshot) {
-                let _ = app.emit(RUNNING_APPS_EVENT, &snapshot);
-                last_snapshot = Some(snapshot);
+            // The page asks by itself when the dock is turned on again.
+            shown = window.is_visible().unwrap_or(false);
+            if shown {
+                send_if_changed(&app);
             }
         }
     });
-
-    #[cfg(not(target_os = "windows"))]
-    let _ = app;
 }
 
 #[cfg(test)]
 mod tests {
-    use super::extract_exe_hints_from_bytes;
+    use super::*;
+    use std::cell::RefCell;
 
     #[test]
     fn extracts_ascii_and_utf16_exe_hints() {
@@ -436,5 +520,54 @@ mod tests {
         assert!(hints.contains(&"c:\\program files\\google\\chrome\\application\\chrome.exe".to_string()));
         assert!(hints.contains(&"chrome".to_string()));
         assert!(hints.contains(&"discord".to_string()));
+    }
+
+    #[test]
+    fn asks_once_per_program_and_forgets_closed_windows() {
+        let asked = RefCell::new(Vec::new());
+        let query = |pid: u32| {
+            asked.borrow_mut().push(pid);
+            (pid != 9).then(|| ExeInfo { path: format!("c:\\{pid}.exe"), name: pid.to_string() })
+        };
+        let names = |exes: Vec<Option<ExeInfo>>| -> Vec<String> {
+            exes.into_iter().map(|exe| exe.map_or("-".into(), |exe| exe.name)).collect()
+        };
+        let mut cache = ExeCache::default();
+
+        assert_eq!(names(cache.resolve(&[(1, 5), (2, 5), (3, 6), (4, 9)], query)), ["5", "5", "6", "-"]);
+        assert_eq!(asked.take(), [5, 6, 9]);
+        // A new window of a known program is free. One that failed is tried again.
+        assert_eq!(names(cache.resolve(&[(7, 5), (1, 5), (4, 9)], query)), ["5", "5", "-"]);
+        assert_eq!(asked.take(), [9]);
+        // 6 was closed. Its number now belongs to another program.
+        cache.resolve(&[(8, 6)], query);
+        assert_eq!(asked.take(), [6]);
+        assert_eq!(cache.0.len(), 1);
+    }
+
+    #[test]
+    fn a_new_title_is_not_a_change_but_a_new_window_is() {
+        let snapshot = |hwnd, title: &str| RunningAppsSnapshot {
+            exe_paths: vec!["c:\\a.exe".into()],
+            exe_names: vec!["a".into()],
+            apps: vec![RunningAppEntry {
+                hwnd,
+                title: title.into(),
+                exe_path: "c:\\a.exe".into(),
+                exe_name: "a".into(),
+            }],
+        };
+        assert!(snapshot(1, "0:01").same_apps(&snapshot(1, "0:02")));
+        assert!(!snapshot(1, "0:01").same_apps(&snapshot(2, "0:01")));
+        assert!(!snapshot(1, "").same_apps(&RunningAppsSnapshot::default()));
+    }
+
+    #[test]
+    fn looks_less_often_while_nobody_can_see_the_dock() {
+        assert_eq!(poll_interval(false), POLL_INTERVAL);
+        assert_eq!(poll_interval(true), SLOW_POLL_INTERVAL);
+        SCREEN_LOCKED.store(true, Ordering::Relaxed);
+        assert_eq!(poll_interval(false), SLOW_POLL_INTERVAL);
+        SCREEN_LOCKED.store(false, Ordering::Relaxed);
     }
 }

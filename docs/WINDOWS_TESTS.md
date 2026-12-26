@@ -32,7 +32,9 @@ Work through this in order: the first two parts decide whether the rest is worth
 - [ ] **2.6** Starting Dock Studio again from the Start menu does not add a second dock.
 - [ ] **2.7** Turn on **Dock & Apps → Auto-hide Windows taskbar**, then quit from the tray menu. The normal taskbar comes back.
 - [ ] **2.8** Turn on **System → Launch on login** and restart Windows. The dock appears once, Settings stays closed and your settings are kept.
-- [ ] **2.9** With a second monitor: unplug it and plug it back in. The dock stays on a visible screen.
+- [ ] **2.9** Open and close an app that is not pinned. It appears in the dock and leaves it within a few seconds, also after locking and unlocking the PC.
+- [ ] **2.10** Pointing at such an app shows its current window title, for example after switching browser tabs. Clicking it switches to that window.
+- [ ] **2.11** With a second monitor: unplug it and plug it back in. The dock stays on a visible screen.
 
 ## 3. Launcher
 
