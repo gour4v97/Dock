@@ -3,6 +3,7 @@ mod clipboard;
 mod clipboard_win;
 mod diagnostics;
 mod everything;
+mod extensions;
 mod files;
 mod icons;
 mod launcher;
@@ -1018,6 +1019,8 @@ pub fn run() {
             clipboard::search_clips,
             clipboard::paste_clip,
             clipboard::paste_text,
+            extensions::list_extensions,
+            extensions::open_extensions_folder,
             diagnostics::log_problem,
             diagnostics::open_logs_folder,
             diagnostics::get_diagnostics,

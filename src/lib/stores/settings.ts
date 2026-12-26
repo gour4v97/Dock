@@ -113,6 +113,7 @@ export type Settings = {
     useEverything: boolean;
     clipboardHistory: boolean;
     clipboardHotkey: boolean; // open it with Ctrl+Shift+V
+    extensions: string[]; // folder names of the ones that are turned on
   };
 };
 
@@ -175,7 +176,8 @@ export const DEFAULT_SETTINGS: Settings = {
     fileFolders: [],
     useEverything: true,
     clipboardHistory: false,
-    clipboardHotkey: true
+    clipboardHotkey: true,
+    extensions: []
   }
 };
 

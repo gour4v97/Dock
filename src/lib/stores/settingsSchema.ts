@@ -51,6 +51,8 @@ const oneOf =
   (...options: string[]): Check =>
   (v) =>
     typeof v === 'string' && options.includes(v);
+const uniqueTexts: Check = (v) =>
+  Array.isArray(v) && v.every(filled) && new Set(v).size === v.length;
 const size = oneOf('compact', 'medium', 'large');
 
 const GROUPS = {
@@ -112,10 +114,11 @@ const GROUPS = {
     snippets: Array.isArray,
     aliases: Array.isArray,
     fileSearch: bool,
-    fileFolders: (v) => Array.isArray(v) && v.every(filled) && new Set(v).size === v.length,
+    fileFolders: uniqueTexts,
     useEverything: bool,
     clipboardHistory: bool,
-    clipboardHotkey: bool
+    clipboardHotkey: bool,
+    extensions: uniqueTexts
   } satisfies Checks<Settings['launcher']>
 };
 

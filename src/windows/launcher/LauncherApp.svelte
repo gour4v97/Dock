@@ -53,9 +53,11 @@
   let openAnimToggle = false;
   let armedId: string | null = null; // action waiting for its confirming Enter
   let runningAction = false;
+  let searching: Promise<void> = Promise.resolve();
 
   $: hasQuery = query.trim().length > 0;
   $: clipView = isClipQuery(query);
+  $: claimed = clipView || isClaimed(query);
   $: showEmptyState = hasQuery && results.length === 0;
   $: showPanel = results.length > 0 || showEmptyState;
   $: activeItem = results[selectedIndex] ?? null;
@@ -188,7 +190,7 @@
   function setQuery(value: string) {
     query = value;
     clearHint();
-    void runSearch(value);
+    searching = runSearch(value);
     void tick().then(() => focusInput(false));
   }
 
@@ -316,6 +318,10 @@
 
   async function submit(event?: SubmitEvent) {
     const _ = event;
+    // Enter is for the text as it is now, not for the results of the text before.
+    const typed = query;
+    await searching;
+    if (query !== typed) return;
     if (results.length > 0) {
       const picked = results[selectedIndex] ?? results[0];
       if (picked) {
@@ -323,13 +329,13 @@
         return;
       }
     }
-    // What someone looks for in their clipboard is not for a search engine.
-    if (!clipView) await openFallbackSearch();
+    // What someone looks for in their clipboard or an extension is not for a search engine.
+    if (!claimed) await openFallbackSearch();
   }
 
   function onInput() {
     clearHint();
-    void runSearch(query);
+    searching = runSearch(query);
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -544,6 +550,9 @@
             {#if clipView}
               <span class="empty-title">Nothing here</span>
               <span class="empty-sub">Text you copy from now on shows up here</span>
+            {:else if claimed}
+              <span class="empty-title">Nothing found</span>
+              <span class="empty-sub">Try something else after the first word</span>
             {:else}
               <span class="empty-title">Nothing found</span>
               <span class="empty-sub">Press Enter to search Google or open URL</span>

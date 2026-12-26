@@ -17,6 +17,7 @@
   } from '../state/launcher';
   import AliasEditor from './AliasEditor.svelte';
   import ClipboardSettings from './ClipboardSettings.svelte';
+  import ExtensionSettings from './ExtensionSettings.svelte';
   import FileSearchSettings from './FileSearchSettings.svelte';
   import SnippetEditor from './SnippetEditor.svelte';
   import WebSearchEditor from './WebSearchEditor.svelte';
@@ -78,6 +79,8 @@
 <FileSearchSettings />
 
 <ClipboardSettings />
+
+<ExtensionSettings />
 
 <SettingRow
   title="Usage tracking"

@@ -11,6 +11,7 @@ First version.
 - Clock with weather, calendar and search widgets.
 - Launcher on Alt+Space: apps, files, open windows, maths, web searches and system commands.
 - Your own text snippets and app aliases in the launcher.
+- Launcher extensions: small local scripts that add results.
 - Optional clipboard history, kept only on your PC.
 - Six theme presets, and an accent colour taken from your wallpaper.
 - An error log and a diagnostics report under About, for reporting problems.
