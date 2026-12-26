@@ -1,0 +1,50 @@
+<!doctype html>
+<!--
+  Runs extension scripts, each in its own worker. The launcher loads this page in an
+  <iframe sandbox="allow-scripts">, so it has no access to the launcher. The policy below
+  also applies to the workers: no network. A worker has no window either, which matters
+  because WebView2 puts Tauri's scripts into the windows of iframes.
+-->
+<meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:"
+/>
+<script>
+  const AFTER_SCRIPT = `
+;onmessage = async ({ data: { id, query } }) => {
+  try {
+    if (typeof search !== 'function') throw new Error('main.js needs a function named search');
+    postMessage({ id, items: await search(query) });
+  } catch (error) {
+    postMessage({ id, error: String(error?.message ?? error) });
+  }
+};`;
+
+  const workers = new Map();
+
+  function start(key, script) {
+    const url = URL.createObjectURL(new Blob([script, AFTER_SCRIPT]));
+    const worker = new Worker(url);
+    worker.onmessage = ({ data }) =>
+      parent.postMessage({ key, id: data?.id, items: data?.items, error: data?.error }, '*');
+    // For mistakes that keep the script from starting at all.
+    worker.onerror = (event) => {
+      event.preventDefault();
+      const line = event.lineno ? ` (line ${event.lineno})` : '';
+      parent.postMessage({ key, error: `${event.message}${line}` }, '*');
+    };
+    workers.set(key, worker);
+    return worker;
+  }
+
+  onmessage = ({ data, source }) => {
+    if (source !== parent) return;
+    if (data.type === 'run') {
+      const worker = workers.get(data.key) ?? start(data.key, data.script);
+      worker.postMessage({ id: data.id, query: data.query });
+    } else if (data.type === 'stop') {
+      workers.get(data.key)?.terminate();
+      workers.delete(data.key);
+    }
+  };
+</script>

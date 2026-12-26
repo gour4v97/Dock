@@ -15,8 +15,11 @@
     toggleUsageTracking,
     usageStatus
   } from '../state/launcher';
+  import AliasEditor from './AliasEditor.svelte';
   import ClipboardSettings from './ClipboardSettings.svelte';
+  import ExtensionSettings from './ExtensionSettings.svelte';
   import FileSearchSettings from './FileSearchSettings.svelte';
+  import SnippetEditor from './SnippetEditor.svelte';
   import WebSearchEditor from './WebSearchEditor.svelte';
 
   const HOTKEY_PRESETS = ['Alt+Space', 'Ctrl+Space', 'Ctrl+Shift+Space', 'Ctrl+Alt+Space'];
@@ -69,9 +72,15 @@
 
 <WebSearchEditor />
 
+<SnippetEditor />
+
+<AliasEditor />
+
 <FileSearchSettings />
 
 <ClipboardSettings />
+
+<ExtensionSettings />
 
 <SettingRow
   title="Usage tracking"

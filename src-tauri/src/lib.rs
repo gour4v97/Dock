@@ -3,6 +3,7 @@ mod clipboard;
 mod clipboard_win;
 mod diagnostics;
 mod everything;
+mod extensions;
 mod files;
 mod icons;
 mod launcher;
@@ -355,6 +356,12 @@ fn compute_dock_region(
     Some((left, top, right, bottom, (2.0 * r_px).round() as i32))
 }
 
+fn is_dock_auto_hidden(app: &tauri::AppHandle) -> bool {
+    let region = app.state::<DockRegion>();
+    let hidden = region.0.lock().is_ok_and(|state| state.last_auto_hidden == Some(true));
+    hidden
+}
+
 fn sync_dock_region_and_auto_hide(app: &tauri::AppHandle, recheck_maximized: bool) {
     let Some(window) = app.get_webview_window("dock") else {
         return;
@@ -584,14 +591,18 @@ fn start_dock_event_watcher(app: tauri::AppHandle) {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::System::RemoteDesktop::{
+        WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION,
+    };
     use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW,
         GetWindowThreadProcessId, IsIconic, IsZoomed, RegisterClassW, TranslateMessage,
         EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
         EVENT_SYSTEM_MINIMIZESTART, MSG, OBJID_WINDOW, SPI_SETWORKAREA, WINEVENT_OUTOFCONTEXT,
-        WINEVENT_SKIPOWNPROCESS, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE, WNDCLASSW,
-        WS_EX_TOOLWINDOW, WS_POPUP,
+        WINEVENT_SKIPOWNPROCESS, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE,
+        WM_WTSSESSION_CHANGE, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP, WTS_SESSION_LOCK,
+        WTS_SESSION_UNLOCK,
     };
 
     let _ = EVENT_APP.set(app.clone());
@@ -674,6 +685,13 @@ fn start_dock_event_watcher(app: tauri::AppHandle) {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
+        if msg == WM_WTSSESSION_CHANGE {
+            match wparam as u32 {
+                WTS_SESSION_LOCK => running::set_screen_locked(true),
+                WTS_SESSION_UNLOCK => running::set_screen_locked(false),
+                _ => {}
+            }
+        }
         let is_display_or_workarea = msg == WM_DISPLAYCHANGE
             || msg == WM_DPICHANGED
             || (msg == WM_SETTINGCHANGE && wparam as u32 == SPI_SETWORKAREA);
@@ -736,7 +754,7 @@ fn start_dock_event_watcher(app: tauri::AppHandle) {
                 lpszClassName: class_name.as_ptr(),
             };
             RegisterClassW(&wc);
-            let _sink_hwnd = CreateWindowExW(
+            let sink_hwnd = CreateWindowExW(
                 WS_EX_TOOLWINDOW,
                 class_name.as_ptr(),
                 class_name.as_ptr(),
@@ -750,6 +768,8 @@ fn start_dock_event_watcher(app: tauri::AppHandle) {
                 hinstance,
                 std::ptr::null(),
             );
+
+            WTSRegisterSessionNotification(sink_hwnd, NOTIFY_FOR_THIS_SESSION);
 
             let _hook_fg = SetWinEventHook(
                 EVENT_SYSTEM_FOREGROUND,
@@ -1017,6 +1037,9 @@ pub fn run() {
             clipboard::clear_clipboard_history,
             clipboard::search_clips,
             clipboard::paste_clip,
+            clipboard::paste_text,
+            extensions::list_extensions,
+            extensions::open_extensions_folder,
             diagnostics::log_problem,
             diagnostics::open_logs_folder,
             diagnostics::get_diagnostics,
@@ -1058,7 +1081,7 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             start_dock_event_watcher(app.handle().clone());
 
-            running::start_running_apps_watcher(app.handle().clone());
+            running::start_running_apps_watcher(app.handle().clone(), is_dock_auto_hidden);
 
             let mut tray = TrayIconBuilder::new()
                 .menu(&menu)

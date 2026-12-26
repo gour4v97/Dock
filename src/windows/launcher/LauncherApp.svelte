@@ -5,6 +5,7 @@
   import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import type { ActionItem } from '../../lib/launcher/types';
+  import { aliasedApp } from '../../lib/launcher/keywords';
   import {
     isClaimed,
     mergeResults,
@@ -52,9 +53,11 @@
   let openAnimToggle = false;
   let armedId: string | null = null; // action waiting for its confirming Enter
   let runningAction = false;
+  let searching: Promise<void> = Promise.resolve();
 
   $: hasQuery = query.trim().length > 0;
   $: clipView = isClipQuery(query);
+  $: claimed = clipView || isClaimed(query);
   $: showEmptyState = hasQuery && results.length === 0;
   $: showPanel = results.length > 0 || showEmptyState;
   $: activeItem = results[selectedIndex] ?? null;
@@ -154,18 +157,31 @@
     }
   }
 
+  function searchIndex(value: string): Promise<AppItem[]> {
+    return invoke<AppItem[]>('launcher_search', { query: value }).catch((error) => {
+      console.error('Launcher search failed', error);
+      return [];
+    });
+  }
+
+  /** The app that the user gave exactly this alias, if it is still installed. */
+  async function findAliased(value: string): Promise<AppItem | undefined> {
+    const name = aliasedApp(value, $settings.launcher.aliases)?.toLowerCase();
+    if (!name) return undefined;
+    return (await searchIndex(name)).find((app) => app.name.toLowerCase() === name);
+  }
+
   async function runSearch(value: string) {
     const seq = ++searchSeq;
-    const searchApps = isClaimed(value)
-      ? Promise.resolve([])
-      : invoke<AppItem[]>('launcher_search', { query: value }).catch((error) => {
-          console.error('Launcher search failed', error);
-          return [];
-        });
-    const [apps, actions] = await Promise.all([searchApps, searchActions(value)]);
+    const claimed = isClaimed(value);
+    const [apps, actions, aliased] = await Promise.all([
+      claimed ? [] : searchIndex(value),
+      searchActions(value),
+      claimed ? undefined : findAliased(value)
+    ]);
     if (seq !== searchSeq) return;
     // The whole clipboard history can be scrolled through.
-    results = isClipQuery(value) ? actions : mergeResults(apps, actions);
+    results = isClipQuery(value) ? actions : mergeResults(apps, actions, aliased);
     selectedIndex = 0;
     armedId = null;
     await syncWindowHeight(results.length, value.trim().length > 0 && results.length === 0);
@@ -174,7 +190,7 @@
   function setQuery(value: string) {
     query = value;
     clearHint();
-    void runSearch(value);
+    searching = runSearch(value);
     void tick().then(() => focusInput(false));
   }
 
@@ -302,6 +318,10 @@
 
   async function submit(event?: SubmitEvent) {
     const _ = event;
+    // Enter is for the text as it is now, not for the results of the text before.
+    const typed = query;
+    await searching;
+    if (query !== typed) return;
     if (results.length > 0) {
       const picked = results[selectedIndex] ?? results[0];
       if (picked) {
@@ -309,13 +329,13 @@
         return;
       }
     }
-    // What someone looks for in their clipboard is not for a search engine.
-    if (!clipView) await openFallbackSearch();
+    // What someone looks for in their clipboard or an extension is not for a search engine.
+    if (!claimed) await openFallbackSearch();
   }
 
   function onInput() {
     clearHint();
-    void runSearch(query);
+    searching = runSearch(query);
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -530,6 +550,9 @@
             {#if clipView}
               <span class="empty-title">Nothing here</span>
               <span class="empty-sub">Text you copy from now on shows up here</span>
+            {:else if claimed}
+              <span class="empty-title">Nothing found</span>
+              <span class="empty-sub">Try something else after the first word</span>
             {:else}
               <span class="empty-title">Nothing found</span>
               <span class="empty-sub">Press Enter to search Google or open URL</span>

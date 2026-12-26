@@ -360,10 +360,20 @@ pub fn paste_clip(app: AppHandle, id: u64) -> Result<bool, String> {
         .and_then(|history| history.clips.iter().find(|clip| clip.id == id))
         .map(|clip| clip.text.clone())
         .ok_or("This is no longer in the clipboard history")?;
-    if !platform::write_text(&text) {
+    paste(&app, &text)
+}
+
+/// The same for a snippet, which works without the history.
+#[tauri::command(async)]
+pub fn paste_text(app: AppHandle, text: String) -> Result<bool, String> {
+    paste(&app, &text)
+}
+
+fn paste(app: &AppHandle, text: &str) -> Result<bool, String> {
+    if !platform::write_text(text) {
         return Err("Another program is using the clipboard. Try again".to_string());
     }
-    Ok(platform::paste_into(launcher::window_before_launcher(&app)))
+    Ok(platform::paste_into(launcher::window_before_launcher(app)))
 }
 
 #[cfg(test)]
