@@ -102,13 +102,39 @@ $p | Group-Object Name | Select-Object Name, Count
 | Dock only | | | | |
 | All widgets on | | | | |
 
-## 9. Reinstall and uninstall
+## 9. Browser options
+
+Every window of Dock Studio is a WebView2 page. This restarts Dock Studio with different WebView2 options and measures each one. It takes about 20 minutes, moves the mouse pointer by itself, and changes none of your settings.
+
+1. Turn on all widgets, close the Settings window, and minimise or close other windows. Plug in a laptop.
+2. In PowerShell, in the project folder:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\measure-webview.ps1
+   ```
+
+3. Leave the PC alone until it prints a table. Dock Studio then starts normally again.
+
+- [ ] **9.1** The table is complete. Copy it into your report, also if the **Note** column says that an option was not applied or did not start.
+
+| Option | What it tries | What it could cost |
+| --- | --- | --- |
+| `default` | Today's options | |
+| `no-spare` | No spare page process kept ready | Windows may open slower |
+| `one-renderer` | All windows share one page process | One stuck page stops the others, and extensions are less separated |
+| `gpu-inside` | Drawing happens in the browser process | A graphics driver crash closes every window |
+| `no-gpu` | Drawing without the graphics card | More CPU and a less smooth dock |
+| `small-heap` | Less memory for short-lived data | More CPU |
+
+An option is only worth using if, in every run, private memory is at least 10% below `default` and CPU use is not higher. Microsoft advises against such options in released apps because they can change at any time, so in doubt `default` stays. An option that passes also needs parts 2, 3 and 7 checked again before it goes into the app.
+
+## 10. Reinstall and uninstall
 
 Do this last.
 
-- [ ] **9.1** Run the installer again while Dock Studio is running. It closes and updates without an error, and your settings are kept.
-- [ ] **9.2** Uninstall it without ticking the box that deletes app data. The shortcuts are gone, the taskbar is normal, and nothing starts at the next sign-in.
-- [ ] **9.3** Install it again. Your settings are back.
+- [ ] **10.1** Run the installer again while Dock Studio is running. It closes and updates without an error, and your settings are kept.
+- [ ] **10.2** Uninstall it without ticking the box that deletes app data. The shortcuts are gone, the taskbar is normal, and nothing starts at the next sign-in.
+- [ ] **10.3** Install it again. Your settings are back.
 
 ## Reporting
 
@@ -118,4 +144,4 @@ For each problem, note:
 - your Windows version (press `Win+R` and run `winver`)
 - the text from **About → Copy diagnostics**. If Dock Studio doesn't start, use the newest file in `%APPDATA%\com.gourav.dock\logs`
 
-Also send the memory table. Leave out passwords, clipboard contents and the private key `dock.key`.
+Also send the memory table and the browser options table. Leave out passwords, clipboard contents and the private key `dock.key`.

@@ -8,7 +8,7 @@ The checks to do on Windows are in [WINDOWS_TESTS.md](WINDOWS_TESTS.md).
 
 - On-demand widget windows: the clock, calendar and search windows now exist only while enabled. Still to do on Windows: toggle each widget, then record RAM and WebView2 process count (dock only, and all widgets on) in PERF_LOG.md.
 - Running-apps poll: the dock now hears only about apps that open or close, exe paths are cached, and checks slow down while the dock is hidden or the screen is locked. Still to do on Windows: measure idle CPU and record it in PERF_LOG.md.
-- WebView2 tuning: test `additionalBrowserArgs` per window, keep only what measurably helps; final measurements on an installed release build, not `tauri dev`.
+- WebView2 tuning: `scripts/measure-webview.ps1` compares the options to try. Still to do on Windows: run it on an installed release build (part 9 of the checklist), record the table in PERF_LOG.md, and keep only what measurably helps. Options must be the same for all windows: windows with different ones need separate data folders, and so separate browser processes.
 
 ## Launcher
 
