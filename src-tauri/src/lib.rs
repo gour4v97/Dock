@@ -107,6 +107,51 @@ fn is_battery_saver_active() -> bool {
     }
 }
 
+/// Creates the calendar or search window when its widget is enabled and destroys
+/// it when disabled, so a disabled widget costs no WebView2 renderer.
+/// Must stay `async`: building a window in a sync command deadlocks on Windows.
+#[tauri::command]
+async fn sync_widget_window(
+    app: tauri::AppHandle,
+    label: String,
+    enabled: bool,
+    theme: String,
+    blur: String,
+    always_on_top: bool,
+) -> Result<(), String> {
+    let (page, title, width, height) = match label.as_str() {
+        "search" => ("search.html", "dock search", 480.0, 96.0),
+        "calendar" => ("calendar.html", "dock calendar", 250.0, 270.0),
+        _ => return Err(format!("Unknown widget window: {label}")),
+    };
+
+    match (app.get_webview_window(&label), enabled) {
+        (None, true) => {
+            // Hidden until the page has positioned itself and calls show().
+            WebviewWindowBuilder::new(&app, label.as_str(), WebviewUrl::App(page.into()))
+                .title(title)
+                .inner_size(width, height)
+                .decorations(false)
+                .transparent(true)
+                .shadow(false)
+                .resizable(false)
+                .skip_taskbar(true)
+                .visible(false)
+                .build()
+                .map_err(|error| format!("Could not create {label} window: {error}"))?;
+            apply_vibrancy_all(&app, &theme, &blur);
+            apply_always_on_top_all(&app, always_on_top);
+        }
+        (Some(window), false) => {
+            window
+                .destroy()
+                .map_err(|error| format!("Could not close {label} window: {error}"))?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 fn apply_always_on_top_all(app: &tauri::AppHandle, enabled: bool) {
     for label in ALL_WIDGET_WINDOWS {
         if let Some(window) = app.get_webview_window(label) {
@@ -815,6 +860,7 @@ pub fn run() {
             taskbar::set_taskbar_auto_hide,
             taskbar::set_dock_appbar,
             set_vibrancy,
+            sync_widget_window,
             is_battery_saver_active,
             set_widgets_always_on_top,
             set_dock_hit_rect,

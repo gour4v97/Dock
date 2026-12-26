@@ -223,3 +223,8 @@ Then tick the checkbox, commit with the given message, push.
 ## Handoff notes
 
 (AI: write what's left / what you were in the middle of here before stopping.)
+
+- P3 (code written, not yet run on Windows): `calendar` and `search` are now created on demand by `sync_widget_window` (lib.rs), driven from DockApp.svelte.
+  Frontend builds and `cargo test` passes on Linux (Windows-only code not compiled there).
+  Left: run `cargo check` and `pnpm tauri dev` on Windows, toggle Calendar/Search, record RAM and process count in PERF_LOG.md, then tick P3 and commit `perf(app): create widget windows on demand`.
+  The clock (`main`) window is still created at startup.

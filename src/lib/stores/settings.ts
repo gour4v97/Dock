@@ -234,8 +234,7 @@ export async function initSettings() {
     if (!loaded || isApplyingRemote) return;
     if (saveTimer) window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => {
-      void writeToDisk(value);
-      void emit(SETTINGS_CHANGED_EVENT, value);
+      void writeToDisk(value).then(() => emit(SETTINGS_CHANGED_EVENT, value));
     }, 120);
   });
 

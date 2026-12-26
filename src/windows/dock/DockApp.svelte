@@ -103,6 +103,31 @@
 
   $: shortcuts = $settings.dock.shortcuts;
   $: enabled = $settings.dock.enabled;
+
+  // Queue the calls so a quick off/on toggle cannot race window teardown.
+  let widgetQueue: Promise<unknown> = Promise.resolve();
+  const widgetState: Record<string, boolean> = {};
+
+  function syncWidgetWindow(label: 'search' | 'calendar', wanted: boolean) {
+    if (widgetState[label] === wanted) return;
+    widgetState[label] = wanted;
+    const args = {
+      label,
+      enabled: wanted,
+      theme: $settings.theme,
+      blur: effectivePerfMode ? 'none' : ($settings.blur ?? 'mica'),
+      alwaysOnTop: Boolean($settings.alwaysOnTop)
+    };
+    widgetQueue = widgetQueue
+      .then(() => invoke('sync_widget_window', args))
+      .catch((error) => {
+        delete widgetState[label];
+        console.error(`Could not sync ${label} window`, error);
+      });
+  }
+
+  $: if (ready) syncWidgetWindow('search', $settings.search.enabled);
+  $: if (ready) syncWidgetWindow('calendar', $settings.calendar.enabled);
   $: magnify = $settings.dock.magnify && !effectivePerfMode;
   $: autoHide = $settings.dock.autoHide;
   $: autoHideTaskbar = $settings.dock.autoHideTaskbar;
