@@ -10,6 +10,7 @@ First version.
 - Floating dock with your apps and links, running-app dots and auto-hide.
 - Clock with weather, calendar and search widgets.
 - Launcher on Alt+Space: apps, files, open windows, maths, web searches and system commands.
+- Your own text snippets and app aliases in the launcher.
 - Optional clipboard history, kept only on your PC.
 - Six theme presets, and an accent colour taken from your wallpaper.
 - An error log and a diagnostics report under About, for reporting problems.

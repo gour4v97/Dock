@@ -1017,6 +1017,7 @@ pub fn run() {
             clipboard::clear_clipboard_history,
             clipboard::search_clips,
             clipboard::paste_clip,
+            clipboard::paste_text,
             diagnostics::log_problem,
             diagnostics::open_logs_folder,
             diagnostics::get_diagnostics,

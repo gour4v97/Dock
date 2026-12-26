@@ -8,6 +8,7 @@ import {
   sanitizeWebSearches,
   type WebSearch
 } from '../launcher/webSearch';
+import { sanitizeKeywords, type Alias, type Snippet } from '../launcher/keywords';
 import { mergeRemote } from './mergeRemote';
 import { loadSettingsFile, saveSettingsFile } from './settingsFile';
 import { isRecord, looksLikeSettings, migrate, SCHEMA_VERSION, validate } from './settingsSchema';
@@ -105,6 +106,8 @@ export type Settings = {
     enabled: boolean;
     hotkey: string;
     webSearches: WebSearch[];
+    snippets: Snippet[];
+    aliases: Alias[];
     fileSearch: boolean;
     fileFolders: string[]; // besides Desktop, Documents and Downloads
     useEverything: boolean;
@@ -166,6 +169,8 @@ export const DEFAULT_SETTINGS: Settings = {
     enabled: true,
     hotkey: 'Alt+Space',
     webSearches: DEFAULT_WEB_SEARCHES,
+    snippets: [],
+    aliases: [],
     fileSearch: true,
     fileFolders: [],
     useEverything: true,
@@ -209,6 +214,7 @@ function mergeSettings(partial: Partial<Settings>): Settings {
     ...(partial.launcher ?? {})
   };
   merged.launcher.webSearches = sanitizeWebSearches(merged.launcher.webSearches);
+  Object.assign(merged.launcher, sanitizeKeywords(merged.launcher));
   return merged;
 }
 

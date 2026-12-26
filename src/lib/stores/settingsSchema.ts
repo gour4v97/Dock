@@ -1,3 +1,4 @@
+import { sanitizeKeywords } from '../launcher/keywords';
 import { sanitizeWebSearches } from '../launcher/webSearch';
 import { FONT_OPTIONS } from '../theme/theme';
 import type { Settings, Shortcut } from './settings';
@@ -108,6 +109,8 @@ const GROUPS = {
     enabled: bool,
     hotkey: filled,
     webSearches: Array.isArray,
+    snippets: Array.isArray,
+    aliases: Array.isArray,
     fileSearch: bool,
     fileFolders: (v) => Array.isArray(v) && v.every(filled) && new Set(v).size === v.length,
     useEverything: bool,
@@ -221,5 +224,10 @@ export function validate(
   if (settings.launcher.webSearches.length !== searches.length) {
     repaired.push('launcher.webSearches');
   }
+
+  const { snippets, aliases } = settings.launcher;
+  Object.assign(settings.launcher, sanitizeKeywords(settings.launcher));
+  if (settings.launcher.snippets.length !== snippets.length) repaired.push('launcher.snippets');
+  if (settings.launcher.aliases.length !== aliases.length) repaired.push('launcher.aliases');
   return { settings, repaired };
 }

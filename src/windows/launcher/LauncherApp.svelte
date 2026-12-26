@@ -5,6 +5,7 @@
   import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import type { ActionItem } from '../../lib/launcher/types';
+  import { aliasedApp } from '../../lib/launcher/keywords';
   import {
     isClaimed,
     mergeResults,
@@ -154,18 +155,31 @@
     }
   }
 
+  function searchIndex(value: string): Promise<AppItem[]> {
+    return invoke<AppItem[]>('launcher_search', { query: value }).catch((error) => {
+      console.error('Launcher search failed', error);
+      return [];
+    });
+  }
+
+  /** The app that the user gave exactly this alias, if it is still installed. */
+  async function findAliased(value: string): Promise<AppItem | undefined> {
+    const name = aliasedApp(value, $settings.launcher.aliases)?.toLowerCase();
+    if (!name) return undefined;
+    return (await searchIndex(name)).find((app) => app.name.toLowerCase() === name);
+  }
+
   async function runSearch(value: string) {
     const seq = ++searchSeq;
-    const searchApps = isClaimed(value)
-      ? Promise.resolve([])
-      : invoke<AppItem[]>('launcher_search', { query: value }).catch((error) => {
-          console.error('Launcher search failed', error);
-          return [];
-        });
-    const [apps, actions] = await Promise.all([searchApps, searchActions(value)]);
+    const claimed = isClaimed(value);
+    const [apps, actions, aliased] = await Promise.all([
+      claimed ? [] : searchIndex(value),
+      searchActions(value),
+      claimed ? undefined : findAliased(value)
+    ]);
     if (seq !== searchSeq) return;
     // The whole clipboard history can be scrolled through.
-    results = isClipQuery(value) ? actions : mergeResults(apps, actions);
+    results = isClipQuery(value) ? actions : mergeResults(apps, actions, aliased);
     selectedIndex = 0;
     armedId = null;
     await syncWindowHeight(results.length, value.trim().length > 0 && results.length === 0);

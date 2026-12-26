@@ -1,6 +1,7 @@
 import { get } from 'svelte/store';
 import { invoke } from '@tauri-apps/api/core';
 import { settings } from '../../stores/settings';
+import { paste } from '../paste';
 import { searchCommands, type Command } from '../commands';
 import type { ActionItem, Provider } from '../types';
 
@@ -67,10 +68,7 @@ function toItem(clip: ClipResult): ActionItem {
     iconKey: null,
     matchIndices: clip.matchIndices,
     placement: 'bottom',
-    run: async () => {
-      const pasted = await invoke<boolean>('paste_clip', { id: clip.id });
-      if (!pasted) return { hint: 'Copied. Press Ctrl+V where you want it' };
-    }
+    run: () => paste('paste_clip', { id: clip.id })
   };
 }
 

@@ -3,11 +3,13 @@ import { calculatorProvider } from './calculator';
 import { clipboardProvider } from './clipboard';
 import { dockProvider } from './dock';
 import { filesProvider } from './files';
+import { snippetsProvider } from './snippets';
 import { systemProvider } from './system';
 import { webProvider } from './web';
 import { windowsProvider } from './windows';
 
 const PROVIDERS: Provider[] = [
+  snippetsProvider,
   calculatorProvider,
   webProvider,
   windowsProvider,
@@ -51,8 +53,17 @@ export async function searchActions(query: string): Promise<ActionItem[]> {
   return lists.flat();
 }
 
-export function mergeResults<T>(apps: T[], actions: ActionItem[]): Array<T | ActionItem> {
-  const top = actions.filter((item) => item.placement === 'top');
+/** `first` is an app that goes above everything else. */
+export function mergeResults<T extends { id: string }>(
+  found: T[],
+  actions: ActionItem[],
+  first?: T
+): Array<T | ActionItem> {
+  const apps = first ? found.filter((app) => app.id !== first.id) : found;
+  const top = [
+    ...(first ? [first] : []),
+    ...actions.filter((item) => item.placement === 'top')
+  ];
   const bottom = actions.filter((item) => item.placement === 'bottom');
   const last = actions.filter((item) => item.placement === 'last');
   const free = MAX_RESULTS - Math.min(last.length, RESERVED_FOR_LAST);

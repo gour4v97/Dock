@@ -67,7 +67,7 @@ const PAGE_RESETS: Partial<Record<SectionId, { message: string; run: () => void 
   },
   system: {
     message:
-      'Launcher hotkey, web searches, file search, clipboard history, usage tracking, tray options and window layering go back to their defaults. Launch on login stays as it is.',
+      'Launcher hotkey, web searches, file search, clipboard history, usage tracking, tray options and window layering go back to their defaults. Snippets, app aliases and launch on login stay as they are.',
     run: () => {
       patchSettings({
         alwaysOnTop: D.alwaysOnTop,
