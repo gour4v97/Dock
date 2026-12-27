@@ -4,8 +4,8 @@ Work through this in order: the first two parts decide whether the rest is worth
 
 ## 1. Build and install
 
-1. Quit Dock if it is running. If an older version called "dock" is installed, uninstall it.
-2. If `%APPDATA%\com.gourav.dock\dock\settings.json` exists, copy it to your Desktop, so you can go back to it.
+1. Quit Dock if it is running. If `%APPDATA%\com.gourav.dock\dock\settings.json` exists, copy it to your Desktop, so you can go back to it.
+2. If an older version called "dock" is installed, uninstall it. Don't tick the box that deletes app data.
 3. In PowerShell, in the project folder:
 
    ```powershell
@@ -40,7 +40,7 @@ Work through this in order: the first two parts decide whether the rest is worth
 
 Press `Alt+Space` to open it.
 
-- [ ] **3.1** It opens and closes with `Alt+Space`, and typing goes straight into it.
+- [ ] **3.1** It opens and closes with `Alt+Space`, and typing goes straight into it. The magnifying glass on the dock does the same, also when the launcher is already open.
 - [ ] **3.2** An app's name and `Enter` opens the app. `Ctrl+Enter` opens it as administrator.
 - [ ] **3.3** `= 2*(3+4)` shows 14, and `yt lofi` searches YouTube.
 - [ ] **3.4** Part of an open window's title switches to that window, also when it is minimised.

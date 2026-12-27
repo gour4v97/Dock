@@ -27,7 +27,7 @@ These show the app's own pages with sample apps and weather, arranged over a pla
 
 ## Launcher shortcuts
 
-Press **Alt+Space** to open or close the launcher. You can change the keys in **Settings → System**.
+Press **Alt+Space** or click the magnifying glass on the dock to open or close the launcher. You can change the keys in **Settings → System**.
 
 | Key | What it does |
 | --- | --- |

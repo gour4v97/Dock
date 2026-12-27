@@ -57,6 +57,23 @@ pub fn record_external_foreground(hwnd: isize) {
     }
 }
 
+/// The window the user is working in, or 0. When the launcher is opened with a click on
+/// the dock, that is the window they came from.
+#[cfg(target_os = "windows")]
+pub fn window_in_use(app: &tauri::AppHandle) -> isize {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsIconic, IsWindow};
+
+    let dock = app.get_webview_window("dock").and_then(|window| window.hwnd().ok());
+    let foreground = unsafe { GetForegroundWindow() };
+    if dock.map(|hwnd| hwnd.0 as HWND) != Some(foreground) {
+        return crate::clipboard_win::foreground_window();
+    }
+    let before = LAST_EXTERNAL_FG.load(Ordering::Relaxed);
+    let usable = unsafe { IsWindow(before as HWND) != 0 && IsIconic(before as HWND) == 0 };
+    if usable { before } else { 0 }
+}
+
 /// One entry per running app, for the dock.
 pub fn enumerate_running_apps() -> RunningAppsSnapshot {
     enumerate_windows(false)
