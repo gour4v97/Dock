@@ -113,6 +113,7 @@
   $: autoHide = $settings.dock.autoHide;
   $: autoHideTaskbar = $settings.dock.autoHideTaskbar;
   $: showOpenApps = $settings.dock.showOpenApps;
+  $: launcherEnabled = $settings.launcher.enabled;
   $: appBarMode = $settings.dock.appBarMode;
   $: activeAppBar = enabled && appBarMode;
   $: monitorKey = $settings.dock.monitorKey;
@@ -578,6 +579,12 @@
     void resolveMissingLnkHints(shortcuts);
   }
 
+  function toggleLauncher() {
+    void invoke('toggle_launcher_window').catch((error) =>
+      console.error('Could not open the launcher', error)
+    );
+  }
+
   function openSettingsWindow() {
     void invoke('open_settings_window');
   }
@@ -770,6 +777,22 @@
       class="utility-group"
       style="gap: {metrics.utilGap}px; --tile-size: {metrics.itemSize}px; --util-size: {metrics.utilSize}px"
     >
+      {#if launcherEnabled}
+        <div class="util-wrap">
+          <button
+            class="util-btn"
+            aria-label="Open launcher"
+            on:click={toggleLauncher}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="m16 16 4.5 4.5" />
+            </svg>
+          </button>
+          <span class="dock-bubble" role="tooltip">Launcher</span>
+        </div>
+      {/if}
+
       <div class="util-wrap">
         <button
           class="util-btn"

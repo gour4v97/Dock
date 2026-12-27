@@ -63,8 +63,9 @@ export async function positionDock(
       if (monitor) {
         const scale = monitor.scaleFactor || 1;
 
+        // Launcher, settings and add app. Room for the first one stays when it is turned off.
         const utilitySectionWidth =
-          metrics.gap + DOCK_DIVIDER_WIDTH + metrics.gap + metrics.utilSize * 2 + metrics.utilGap;
+          metrics.gap + DOCK_DIVIDER_WIDTH + metrics.gap + metrics.utilSize * 3 + metrics.utilGap * 2;
 
         const totalTiles = currentCount + currentOpenCount;
         const openDividerWidth =

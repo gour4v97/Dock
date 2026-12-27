@@ -12,6 +12,8 @@ pub const DEFAULT_LAUNCHER_HOTKEY: &str = "Alt+Space";
 const LAUNCHER_WIDTH_LOGICAL: f64 = 640.0;
 const LAUNCHER_HEIGHT_LOGICAL: f64 = 86.0;
 const FOCUS_LOSS_GRACE: Duration = Duration::from_millis(120);
+/// Longer than a click on the dock's launcher button takes.
+const CLICK_TIME: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +45,8 @@ struct LauncherInner {
     status: LauncherHotkeyStatus,
     registered: Option<Shortcut>,
     last_shown_at: Option<Instant>,
+    /// When the launcher last closed because another window was clicked.
+    lost_focus_at: Option<Instant>,
     /// The window that was in front when the launcher opened, or 0.
     window_before: isize,
 }
@@ -208,7 +212,7 @@ pub fn show_launcher_with(app: &tauri::AppHandle, query: &str) {
             inner.last_shown_at = Some(Instant::now());
             #[cfg(target_os = "windows")]
             if !window.is_focused().unwrap_or(false) {
-                inner.window_before = crate::clipboard_win::foreground_window();
+                inner.window_before = crate::running::window_in_use(app);
             }
         }
     }
@@ -351,7 +355,13 @@ pub fn handle_launcher_window_event(window: &tauri::Window, event: &tauri::Windo
                 .and_then(|s| s.inner.lock().ok().and_then(|i| i.last_shown_at))
                 .map(|t| t.elapsed() < FOCUS_LOSS_GRACE)
                 .unwrap_or(false);
-            if !within_grace {
+            // Hiding the launcher takes its focus away as well, which is no click elsewhere.
+            if !within_grace && window.is_visible().unwrap_or(false) {
+                if let Some(state) = window.app_handle().try_state::<LauncherState>() {
+                    if let Ok(mut inner) = state.inner.lock() {
+                        inner.lost_focus_at = Some(Instant::now());
+                    }
+                }
                 hide_launcher(window.app_handle());
             }
         }
@@ -369,9 +379,19 @@ pub fn hide_launcher_window(app: tauri::AppHandle) {
     hide_launcher(&app);
 }
 
-#[tauri::command]
-pub fn toggle_launcher_window(app: tauri::AppHandle) {
-    toggle_launcher(&app);
+/// The dock's launcher button.
+#[tauri::command(async)]
+pub fn toggle_launcher_window(app: tauri::AppHandle, state: tauri::State<'_, LauncherState>) {
+    let lost_focus_at = state.inner.lock().ok().and_then(|mut inner| inner.lost_focus_at.take());
+    if !closed_by_this_click(lost_focus_at) {
+        toggle_launcher(&app);
+    }
+}
+
+/// Pressing the button takes the focus from an open launcher, which closes it. Opening it
+/// again on the same click would make it impossible to close with the button.
+fn closed_by_this_click(lost_focus_at: Option<Instant>) -> bool {
+    lost_focus_at.is_some_and(|at| at.elapsed() < CLICK_TIME)
 }
 
 #[tauri::command]
@@ -394,11 +414,19 @@ pub fn get_launcher_hotkey_status(state: tauri::State<'_, LauncherState>) -> Lau
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_hotkey;
+    use super::*;
 
     #[test]
     fn normalizes_hotkey_whitespace() {
         assert_eq!(normalize_hotkey(" Alt +  Space "), "Alt+Space");
         assert_eq!(normalize_hotkey("Ctrl++Shift+Space"), "Ctrl+Shift+Space");
+    }
+
+    #[test]
+    fn the_click_that_closed_the_launcher_does_not_open_it_again() {
+        let now = Instant::now();
+        assert!(closed_by_this_click(Some(now)));
+        assert!(!closed_by_this_click(now.checked_sub(CLICK_TIME)));
+        assert!(!closed_by_this_click(None));
     }
 }
